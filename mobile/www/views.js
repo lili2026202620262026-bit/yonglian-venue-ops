@@ -1,6 +1,7 @@
 'use strict';
 
 const views = {
+  shows:showsView,show:showView,showTeam:showTeamView,
   accounts:r=>accountView(r), password:r=>passwordView(r),
   home:homeView, me:meView, materials:listView, requests:listView, approval:listView, movements:listView,
   workers:listView, alerts:listView, inventory:listView, request:requestView, worker:workerView,
@@ -84,6 +85,7 @@ function homeView() {
       <div class="org">${esc(db.user.department)} · ${roleLabel()}</div>
     </div>
     <div class="card shortcuts">${links}</div>
+    ${theatreEntry()}
     ${waiting.length?`<div class="card flush member-todo">
       ${reminder('phone',3,'待我回访 · '+waiting.length+' 单',waiting[0].location+' · '+waiting[0].title,action('scope','callback'),'查看')}</div>`:''}
     ${mainContent}
@@ -100,7 +102,7 @@ function menu(name,ico,act) {
 function meView() {
   const user=db.user;
   const requests=db.requests.filter(i=>i.user_id===user.id);
-  const reviews=db.reviews.filter(i=>i.user_id===user.id);
+  const reviews=personalReviews();
   return main('我的',`
     <section class="card profile">
       <div class="row">${avatar(user.name,admin()?1:0)}<div><h2>${esc(user.name)} <span class="tag">${roleLabel()}</span></h2><small>${esc(user.department)} · ${esc(user.username)}</small></div></div>
@@ -111,6 +113,7 @@ function meView() {
       ${admin()?menu('领用审批','review',jump('approval'))+menu('物资入库','stock',jump('stock')):''}
       ${menu('出入库记录','log',jump('movements'))}
       ${menu('我的评价','star',jump('reviews'))}
+        ${menu('戏楼演出','theatre',jump('shows'))}
       ${menu('我的报修','workers',action('scope','mine'))}
       ${admin()||tech()?menu('工作提醒','bell',action('alerts')):''}
       ${admin()?menu('账号管理','me',jump('accounts')):''}
@@ -328,7 +331,7 @@ function scorePanel(kind,rows) {
     }).join('')}</div></section>`;
 }
 function reviewCard(i,link=false) {
-  const target=find('repairs',i.target_id);
+  const target=find(i.type==='show'?'shows':'repairs',i.target_id);
   const mine=i.user_id===db.user.id;
   return `<article class="card">
     <div class="row">${avatar(i.user_name,i.user_id)}<div class="content"><b>${esc(i.user_name)}${mine?' <span class="tag">我</span>':''}</b><small>${timeText(i.created_at)}</small></div>
@@ -368,6 +371,6 @@ function targetView(r) {
   `,'',done?`<span class="done">${icon('check',17)} 已完成本次评价</span>`:btn('评价本次维修',action('rate','repair'),'primary','star'));
 }
 function myReviews() {
-  const rows=db.reviews.filter(i=>i.user_id===db.user.id);
+  const rows=personalReviews();
   return main('我的评价',rows.map(i=>reviewCard(i,true)).join('') || empty('暂无评价'));
 }

@@ -4,7 +4,7 @@
 
 使用 `python backend/test_api.py` 在临时数据库中执行接口回归测试。测试包含历史数据升级、角色隔离、并发审批、先进先出分摊、工单全流程、图片权限、待办提醒和备份恢复。测试读取 `mobile/www/samples/stock.jpg` 作为上传样例。
 
-首次启动自动升级旧数据库。旧物资名称和单位、申请、维修流水等保持原样。旧库没有采购单价，升级时以演示价格回算历史批次。已存在按盒计量的乒乓球时另加单只计量的物资。原演出及意见建议记录保存在原表，未办结的设施类问题转入报修。升级与演示数据补充在同一个事务内完成，使用 `PRAGMA user_version=4` 避免重复写入。第 4 版新增 member_reports 表。此前的工单来源按 staff 处理，不生成会员回访。
+首次启动自动升级旧数据库。旧物资名称和单位、申请、维修流水等保持原样。旧库没有采购单价，升级时以演示价格回算历史批次。已存在按盒计量的乒乓球时另加单只计量的物资。原演出及意见建议记录保存在原表，未办结的设施类问题转入报修。升级与演示数据补充在同一个事务内完成，使用 `PRAGMA user_version=5` 避免重复写入。第 4 版新增 member_reports 表。此前的工单来源按 staff 处理，不生成会员回访。第 5 版为演出增加开演时间和按版本保存的现场总表，旧演出保留原日期、服务记录和评价，缺失的时间显示为空。仅演示库补充合成演出，独立试点库不补演出样例。
 
 单机独立演练可用 `python backend/quick_demo.py` 启动，端口随机，仅绑定回环地址。只有这个入口会在临时演示库启用三岗位登录指引。正常局域网服务与空白试点库均不会自动登录。
 
@@ -34,6 +34,8 @@
   workers:[{id,name,category,skills,phone,note}],
   repairs:[{id,worker_id,title,location,date,cost,note,feedback_id,user_name,ticket_id,category}],
   reviews:[{id,type:"repair",target_id,user_id,user_name,scores,comment,created_at}],
+  shows:[{id,team,title,category,venue,date,time,fee,user_name,service,can_record,records,reviews}],
+  show_teams:[{team,count,fee,income,attendance,ballots,paper_avg,review_count,staff_avg}],
   tickets:[{id,title,location,category,description,photo_id,reporter_id,reporter_name,owner_name,status,source,callback,
             created_at,updated_at,stage_at,external_no,worker_id,plan,scheduled_at,arrived_at,completed_at,
             done_photo_id,cost,repair_id,finance_note,closed_at,events:[{id,action,note,user_name,created_at}]}],
@@ -98,6 +100,27 @@
 - POST /api/reviews `{type:"repair",target_id,scores,comment?}`，target_id 为维修记录编号。scores 为四个 1 至 5 的整数，依次表示综合、专业程度、维修效果、沟通能力。每人每次限一评。
 
 工单建议返回 `{category,workers:[{id,example}]}`。按当前工单类别匹配人员的全部技能，“其他”类结合标题、描述和设备别名推断。使用连续两三个字的 TF-IDF 余弦相似度匹配人员特长和同类维修历史，综合相似度 65%、同类评价 25% 和同类维修次数 10% 排序。评分以两次 4 星作平滑处理，次数最多计五次。最多建议两人，example 优先提供标题直接相关的历史项目。该功能在本地计算，不自动派单。
+
+## 戏楼演出与戏班评价
+
+网页管理端只读，可按场次或戏班查看、导出。三个岗位均可在手机端查看演出、登记已开演场次的现场总表和评价。演出费与现场实收以元传输，精确到分，均为台账登记，系统不发起付款、收款或退款。
+
+| 操作 | 字段及限制 |
+| --- | --- |
+| POST /api/shows | 仅手机管理员。team 戏班、title 剧目、category 剧种、venue 场地、date 日期、time 开演时间、fee 演出费。同一场地同一日期和开演时刻不可重复 |
+| POST /api/shows/{id}/records | 手机全员。service 现场服务、attendance 到场人数、income 实收、votes 五个非负整数、note 可选意见摘要。仅已开演场次可登记。返回新总表 id |
+| 更正现场总表 | 同一 records 接口提交完整字段并附 replace_id，值为当前有效总表 id。只有原登记人或管理员可更正。重复创建、旧版本覆盖和未开演请求均返回 409 |
+| POST /api/reviews | type 为 show，target_id 是演出场次 id。scores 为综合、表演水平、互动氛围、守时配合四个 1 至 5 的整数，comment 可选。每名员工每场限评一次 |
+
+示例中到场 24 人，四星 4 票、五星 16 票。没有投票的 4 人不纳入分母。分值按一至五星的顺序传入，票数之和不得超过到场人数。
+
+```json
+{"service":"引导入座、散场清点","attendance":24,"income":120,"votes":[0,0,0,4,16],"note":"希望增设字幕"}
+```
+
+- shows 中每个场次的 records 只含最新一份总表，未登记时为空数组。除提交字段外返回 id、replace_id、user_id、original_user_id、user_name、created_at。旧版本保存在数据库中，不参与二次汇总。service 在场次层表示旧库服务文字，在总表内表示本次登记的现场服务。
+- shows 下的 reviews 为本场员工评价，含 id、user_id、user_name、scores、comment、created_at。state 顶层 reviews 保持原有的维修评价格式。
+- show_teams 按同名戏班汇总已开演场次。count 为场数，fee 和 income 分别为演出费和实收合计，attendance 为到场人次。paper_avg 按所有场次的星级总分除以总票数 ballots。staff_avg 仅取员工综合分，review_count 为员工评价数。无样本的均分为 null。按观众原始均分从高到低排列，同分时票多者在前，无票不参与排名。
 
 ## 入库和领用
 

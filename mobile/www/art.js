@@ -2,6 +2,7 @@
 
 // Single-stroke symbols shared by all screens.
 const paths = {
+  theatre:'M2 5h20v3H2zM3 8v12h4l-2-6q5-1 5-6m11 0v12h-4l2-6q-5-1-5-6M3 14h2m14 0h2M2 20h20',
   spark:'M10 4Q11 13 20 14Q11 15 10 23Q9 15 1 14Q9 13 10 4ZM19 1Q19 6 24 6Q19 6 19 11Q19 6 14 6Q19 6 19 1Z',
   home:'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
   materials:'M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4',

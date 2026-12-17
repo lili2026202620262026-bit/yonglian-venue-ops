@@ -4,7 +4,15 @@ if (window.YL_PRACTICE && window.YL_DEMO) {
   const hint = guide.querySelector('span')
   guide.hidden = false
   toggle.click()
-  guide.querySelector('button').onclick = () => { guide.hidden = true }
+  const theatre = guide.querySelector('#theatreGuide')
+  let current, showId, theatreMode = false
+  guide.querySelector('#hideGuide').onclick = () => { guide.hidden = true }
+  theatre.onclick = () => {
+    theatreMode = !theatreMode
+    theatre.setAttribute('aria-pressed',String(theatreMode))
+    theatre.textContent = theatreMode ? '返回主线' : '戏楼指引'
+    if(current)renderTip(current)
+  }
   const wait = ms => new Promise(resolve => setTimeout(resolve,ms))
 
   async function enter(frame,selector,ready) {
@@ -20,6 +28,32 @@ if (window.YL_PRACTICE && window.YL_DEMO) {
       await wait(100)
     }
     throw Error('登录未完成，请检查服务后手动选择对应演示身份。')
+  }
+
+  function renderTip(data){
+    current = data
+    let tip
+    if(theatreMode){
+      const shows = data.shows.filter(s=>s.can_record)
+      const target = shows.find(s=>s.id===showId) || shows.find(s=>!s.records.length) || shows[0]
+      if(!target){
+        tip = '请管理员从手机端新建戏楼演出。开演后即可登记现场总表与员工评价。'
+      }else{
+        showId = target.id
+        const record = target.records[0]
+        const title = '《'+target.title+'》'
+        if(!record){
+          tip = '左侧点「工作台 → 戏楼演出」打开'+title+'，登记服务、到场 24 人、实收 120 元、四星 4 票、五星 16 票。'
+        }else{
+          const n = record.votes.reduce((a,b)=>a+b,0)
+          const mean = n ? '，均分 '+(record.votes.reduce((a,b,i)=>a+b*(i+1),0)/n).toFixed(2) : ''
+          tip = title+'已登记 '+n+' 张纸票'+mean+'。员工可单独评价。右侧「戏楼演出」核对本场收支和戏班口碑。'
+        }
+      }
+    }else{
+      tip = next(data)
+    }
+    if(tip!==hint.textContent)hint.textContent=tip
   }
 
   // 只读取已登录仓管可见的状态。每次演练都是独立数据库，初始没有会员单。
@@ -56,8 +90,7 @@ if (window.YL_PRACTICE && window.YL_DEMO) {
       try{
         const response = await fetch('/api/state',{headers:{Authorization:'Bearer '+key}})
         if(!response.ok)throw Error()
-        const tip = next(await response.json())
-        if(tip!==hint.textContent)hint.textContent=tip
+        renderTip(await response.json())
       }catch{hint.textContent='演练服务暂时无法连接，正在重试。'}
       await wait(2500)
     }

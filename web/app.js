@@ -82,7 +82,7 @@ function renderShell(){
   app.innerHTML=`<aside>
     ${brand}
     <nav>${Object.entries(pages).map(([p,[name,symbol]])=>`
-      ${p==='tickets'||p==='requests'?`<div class="navlabel">${p==='tickets'?'设备维保':'物资管理'}</div>`:''}
+      ${p==='tickets'||p==='requests'||p==='shows'?`<div class="navlabel">${p==='tickets'?'设备维保':p==='shows'?'文娱活动':'物资管理'}</div>`:''}
       <button data-go="${p}" title="${name}">${icon(symbol,19)}<span>${name}</span><b hidden></b></button>`).join('')}
     </nav>
     <div class="side-art"></div>

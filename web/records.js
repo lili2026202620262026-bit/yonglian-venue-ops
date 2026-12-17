@@ -1,10 +1,12 @@
 import {avatar,esc,icon,order,tag,statusText,stars,link,empty,field,metric,money,sum,time,byId,average,pages,stages,nextStep,batchNo,ticketNo,callbackState} from './ui.js'
+import {showColumns,showDetail,showMetrics,teamDetail} from './shows.js'
 
 const text=v=>esc(v)||'—'
 const score=n=>n?n.toFixed(1):''
 const who=(name,id)=>`<div class="who">${avatar(name,id)}${esc(name)}</div>`
 const short=v=>`<div class="cut" title="${esc(v)}">${text(v)}</div>`
 const tabs={
+  shows:{all:'全部场次',awaiting:'待登记',planned:'未开演',teams:'戏班口碑'},
   tickets:{all:'全部',open:'未结',urgent:'已超时',...stages,member:'会员反馈',callback:'待回访'},
   requests:{pending:'待审批',approved:'已通过',rejected:'已驳回',all:'全部申请'},
   inventory:{inventory:'物资库存',low:'库存预警',replenish:'补货建议',movements:'出入库流水'},
@@ -24,6 +26,7 @@ const instructions={
 }
 
 function summary(page,d){
+  if(page==='shows')return showMetrics(d)
   const approved=d.requests.filter(r=>r.status==='approved')
   const durations=d.requests.filter(r=>r.decided_at).map(r=>(Date.parse(r.decided_at.replace(' ','T'))-Date.parse(r.created_at.replace(' ','T')))/60000)
   const avg=durations.length?Math.round(durations.reduce((v,n)=>v+n,0)/durations.length):null
@@ -39,6 +42,7 @@ function summary(page,d){
 
 // 每列由表头、导出/检索值、可选的显示模板组成。导出始终使用当前筛选的完整结果。
 function columns(d,page,tab){
+  if(page==='shows')return showColumns(d,tab)
   const timeCol=['时间',r=>r.created_at,r=>time(r.created_at)]
   const status=['状态',r=>statusText[r.status],r=>tag(r.status)]
   const worker=r=>byId(d.workers,r.worker_id)
@@ -102,6 +106,9 @@ export function records(d,s,exporting=false){
   const choices=getCategory?[...new Set(list.flatMap(getCategory))]:[]
   const available=cols.filter(c=>c[2]!==false)
   const size=10,last=Math.max(1,Math.ceil(rows.length/size))
+  const explainer=page==='shows'?(tab==='teams'?
+    '按各场纸票汇总后的平均星级排序，同分时票多者在前，无票不排名。样本较少时请结合场次和员工评价判断。':
+    '管理员在手机端新建场次，工作人员开演后登记现场服务、收费和纸票。观众与员工评分分开统计。'):instructions[page]
   s.num=Math.min(s.num,last)
   const start=(s.num-1)*size
   return `<div class="title"><h1>${pages[page][0]}</h1><button class="btn" data-action="download" ${rows.length?'':'disabled'}>${icon('Download',16)}导出 CSV</button></div>
@@ -112,12 +119,12 @@ export function records(d,s,exporting=false){
         <div class="controls">${getCategory?`<select aria-label="筛选分类" id="filter"><option value="">全部${tab==='movements'?'类型':'分类'}</option>${choices.map(o=>`<option ${filter===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`:''}
         <label class="search">${icon('Search',16)}<input type="search" id="query" placeholder="${hint}" value="${esc(query)}"></label></div>
       </header>
-      ${instructions[page]?`<div class="explainer">${icon('CircleHelp',15)} ${instructions[page]}</div>`:''}
+      ${explainer?`<div class="explainer">${icon('CircleHelp',15)} ${explainer}</div>`:''}
       <div class="table-wrap"><table><thead><tr>${available.map(c=>`<th>${c[0]}</th>`).join('')}<th>操作</th></tr></thead>
       <tbody>${rows.slice(start,start+size).map(r=>`<tr data-view="${view}" data-id="${r.id}">
         ${available.map(([,val,show])=>`<td>${show?show(r):short(val(r))}</td>`).join('')}
         <td>${link('view',view,r.id,view==='request'&&r.status==='pending'?'审批':'详情')}</td></tr>`).join('')}</tbody></table></div>
-      ${rows.length?'':empty()}<footer><span>共 ${rows.length} 条</span>
+      ${rows.length?'':empty(page==='shows'&&!d.shows?.length?'请管理员在手机端新建演出场次':undefined)}<footer><span>共 ${rows.length} 条</span>
         <button class="btn" aria-label="上一页" data-num="${s.num-1}" ${s.num===1?'disabled':''}>${icon('ChevronLeft',16)}</button>
         ${s.num} / ${last}<button class="btn" aria-label="下一页" data-num="${s.num+1}" ${s.num===last?'disabled':''}>${icon('ChevronRight',16)}</button>
       </footer></section>`
@@ -161,6 +168,8 @@ function ticketView(d,t){
 
 export function detail(d,kind,id){
   const get=list=>byId(list,id)
+  if(kind==='show')return showDetail(get(d.shows))
+  if(kind==='team')return teamDetail(d,get(d.shows).team)
   const moves=list=>list.map(m=>ref('movement',m.id,(m.delta>0?'+':'')+m.delta+' '+d.material(m.material_id).unit+' · '+m.note,m.user_name+'　'+time(m.created_at))).join('')
   if(kind==='ticket')return ticketView(d,get(d.tickets))
   if(kind==='photo')return ['查看照片',`<img class="photo-full" data-src="${id}" alt="照片">`]

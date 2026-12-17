@@ -23,15 +23,18 @@
     iframe{display:block;width:100%;height:100%;border:none;transform-origin:top left;position:absolute}
     @media(max-width:1240px){.pair{gap:10px;padding-inline:9px}}
     #guide{background:#0e2e58;color:#e5effd;display:flex;align-items:center;gap:20px;height:54px;min-width:1050px;padding:0 20px}
-    #guide b{display:flex;gap:10px;align-items:center;color:white}
+    #guide b{display:flex;gap:10px;align-items:center;color:white;white-space:nowrap}
     #guide b:before{content:'';background:#f6bb69;width:7px;height:7px;border-radius:50%}
-    #guide button{background:#234d83;color:white;border-color:#5278aa;padding:5px 11px}
-    #guide span{font-size:13px}
+    #guide button{background:#234d83;color:white;border-color:#5278aa;padding:5px 11px;white-space:nowrap;margin:0}
+    #guide button[aria-pressed=true]{background:#e5effd;color:#0e2e58}
+    #guide span{font-size:13px;flex:1;line-height:1.5}
     #guide:not([hidden])+.pair{height:calc(100dvh - 54px)}
   </style>
 </head>
 <body>
-  <div id="guide" hidden><b>独立演练 · 合成数据</b><span role="status">正在登录前台、维保和仓管…</span><button type="button">收起指引</button></div>
+  <div id="guide" hidden><b>独立演练 · 合成数据</b><span role="status">正在登录前台、维保和仓管…</span>
+    <button id="theatreGuide" type="button" aria-pressed="false">戏楼指引</button>
+    <button id="hideGuide" type="button">收起指引</button></div>
   <div class="pair">
     <section>
       <header><i></i>员工端 · 浏览器预览<button id="toggle" aria-pressed="false">增加维保端</button></header>

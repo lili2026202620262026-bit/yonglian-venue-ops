@@ -31,6 +31,7 @@
 !mobile/www/samples/done.jpg
 !mobile/www/samples/stock.jpg
 !web/demo-sample.jpg
+!web/theatre-sample.jpg
 *.pyc
 __pycache__/
 .local/

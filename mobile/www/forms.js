@@ -160,13 +160,19 @@ function editView(r) {
     case 'advance':
       [title,body,submit]=advanceForm(r);
       break;
+    case 'showRecord':
+      [title,body,submit]=showRecordForm(r);
+      break;
+    case 'newShow':
+      title='新建演出';submit='创建演出场次';body=newShowForm();
+      break;
     case 'rate': {
-      const i=find('repairs',r.id);
-      title='维修评价';submit='提交评价';
-      body=`<div class="card"><h2>${esc(i.title)}</h2><small>${esc(find('workers',i.worker_id).name)} · ${i.date}</small></div>`+
+      const show=r.kind==='show',i=find(show?'shows':'repairs',r.id);
+      title=show?'戏班评价':'维修评价';submit='提交评价';
+      body=`<div class="card"><h2>${esc(i.title)}</h2><small>${esc(show?i.team:find('workers',i.worker_id).name)} · ${i.date}</small></div>`+
         box(dimensions[r.kind].map((label,n)=>`<div class="between scoring"><b>${label}</b><div class="stars">${starInput(n,r.scores[n])}</div></div>`).join('')+
           '<small>点击星星打分，1 星最低，5 星最高。</small>')+
-        box(textArea('评价内容','comment','分享维修效果、服务体验等',false))+
+        box(textArea('评价内容','comment',show?'分享表演亮点、现场互动与配合情况':'分享维修效果、服务体验等',false))+
         '<p class="hint">评价对内部员工可见，每人每次可评价一次。</p>';
       break;
     }
@@ -222,6 +228,10 @@ async function submitEdit(r,data) {
       return commit('tickets/'+r.id+'/advance',{...data,action:r.step,photo:r.photo},()=>{
         pop();$('main').scrollTop=0;
       },r.step==='follow'?'跟进记录已保存':eventName[r.step]);
+    case 'newShow':
+      return commit('shows',{...data,fee:Number(data.fee)},toDetail('show'),'演出场次已创建');
+    case 'showRecord':
+      return saveShowRecord(r,data);
     case 'rate': {
       const blank=r.scores.indexOf(0);
       if (blank!==-1) {toast('请为「'+dimensions[r.kind][blank]+'」打分');return;}

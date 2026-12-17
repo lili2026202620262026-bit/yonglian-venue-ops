@@ -16,6 +16,7 @@ from reminders import reminders
 from suggestions import suggest
 from tickets import advance, callback, edit_worker, get_photo, list_tickets, report, staff_profiles
 from intake import draft
+from theatre import create_show, record_show, require_started, theatre_state
 
 
 def connect(path):
@@ -40,18 +41,16 @@ def reserve_database(path):
 
 
 def initialize(path):
-    from seed import populate
+    from seed import populate, theatre_examples
 
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with closing(connect(path)) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 4:
+        if version > 5:
             raise RuntimeError("当前服务版本过低，请使用与数据库匹配的程序")
-        if version < 4:
-            parts = ["schema_v4.sql"]
-            if version < 3:
-                parts.insert(0, "schema_v3.sql")
+        if version < 5:
+            parts = [f"schema_v{n}.sql" for n in range(max(3, version + 1), 6)]
             if version < 2:
                 parts = ["schema.sql", "schema_v2.sql"] + parts
             changes = "\n".join(Path(__file__).with_name(p).read_text(encoding="utf-8") for p in parts)
@@ -60,12 +59,15 @@ def initialize(path):
                 if not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
                     populate(db, password_hash)
                 upgrade(db, password_hash)
-            if version < 3 and not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_mode'").fetchone():
+            pilot = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_mode'").fetchone()
+            if version < 3 and not pilot:
                 # 仅为演示库中原有的合成档案开放第二个员工账号，不覆盖任何已有凭据。
                 db.execute("""UPDATE OR IGNORE users SET username='staff2',password_hash=?
                               WHERE id=3 AND name='周雨桐' AND username IS NULL AND password_hash IS NULL
                               AND job_role='staff'""", (password_hash("123456"),))
-            db.execute("PRAGMA user_version=4")
+            if not pilot:
+                theatre_examples(db)
+            db.execute("PRAGMA user_version=5")
 
 
 def password_hash(password, salt=None):
@@ -151,6 +153,7 @@ def state(db, user):
     return {
         "user": user,
         **inventory(db),
+        **theatre_state(db),
         "requests": requests,
         "workers": staff_profiles(db),
         "repairs": rows("""
@@ -167,7 +170,7 @@ def state(db, user):
 
 def add_review(db, uid, body):
     kind = body.get("type")
-    if kind != "repair":
+    if kind not in ("repair", "show"):
         raise Problem("评价类型无效")
     target = positive(body.get("target_id"), "评价对象")
     scores = body.get("scores")
@@ -175,11 +178,14 @@ def add_review(db, uid, body):
             any(type(s) is not int or not 1 <= s <= 5 for s in scores)):
         raise Problem("请为四个维度分别打 1 到 5 分")
     comment = field(body, "comment", "评价内容", optional=True)
-    if not db.execute("SELECT 1 FROM repairs WHERE id=?", (target,)).fetchone():
+    if kind == "show":
+        require_started(db, target)
+    elif not db.execute("SELECT 1 FROM repairs WHERE id=?", (target,)).fetchone():
         raise Problem("未找到对应的维修记录", 404)
-    if db.execute("SELECT 1 FROM reviews WHERE user_id=? AND repair_id=?", (uid, target)).fetchone():
+    column = "show_id" if kind == "show" else "repair_id"
+    if db.execute(f"SELECT 1 FROM reviews WHERE user_id=? AND {column}=?", (uid, target)).fetchone():
         raise Problem("您已评价过本次记录", 409)
-    return db.execute("""INSERT INTO reviews(user_id,repair_id,overall,score2,score3,score4,comment,created_at)
+    return db.execute(f"""INSERT INTO reviews(user_id,{column},overall,score2,score3,score4,comment,created_at)
                           VALUES(?,?,?,?,?,?,?,?)""", (uid, target, *scores, comment, now())).lastrowid
 
 
@@ -237,6 +243,13 @@ def write_data(db, route, user, client, body):
         return callback(db, uid, body, positive(int(reply[1]), "工单编号"))
     if route == "/api/reviews":
         return add_review(db, uid, body)
+    if route == "/api/shows":
+        if role != "admin":
+            raise Problem("仅管理员可新建演出场次", 403)
+        return create_show(db, uid, body)
+    record = re.fullmatch(r"/api/shows/([0-9]{1,19})/records", route)
+    if record:
+        return record_show(db, user, positive(int(record[1]), "演出场次"), body)
     progress = re.fullmatch(r"/api/tickets/([0-9]{1,19})/advance", route)
     skills = re.fullmatch(r"/api/workers/([0-9]{1,19})/skills", route)
     if progress or skills or route == "/api/workers":

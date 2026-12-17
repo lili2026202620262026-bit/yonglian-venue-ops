@@ -34,6 +34,8 @@ class PilotTest(unittest.TestCase):
                 "username": "duty", "password": password, "client": "mobile"})["token"]
             state = dispatch(path, "GET", "/api/state", token)
             self.assertEqual(state["materials"], [])
+            self.assertEqual(state["shows"], [])
+            self.assertEqual(state["show_teams"], [])
             self.assertEqual(len(state["tickets"]), 1)
             item = state["tickets"][0]
             self.assertEqual((item["id"], item["source"], item["callback"]), (old, "staff", None))
@@ -41,7 +43,7 @@ class PilotTest(unittest.TestCase):
             with closing(connect(path)) as db:
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1)
                 self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
 
     def test_isolated_pilot(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -62,7 +64,7 @@ class PilotTest(unittest.TestCase):
                 login = dispatch(path, "POST", "/api/login", body={
                     "username": "admin", "password": first, "client": "mobile"})
                 data = dispatch(path, "GET", "/api/state", login["token"])
-                for key in ("materials", "requests", "workers", "tickets", "reminders", "reviews"):
+                for key in ("materials", "requests", "workers", "tickets", "reminders", "reviews", "shows", "show_teams"):
                     self.assertEqual(data[key], [])
                 dispatch(path, "POST", "/api/tickets", login["token"], {
                     "title": "试运行", "location": "临时场地", "category": "其他"})

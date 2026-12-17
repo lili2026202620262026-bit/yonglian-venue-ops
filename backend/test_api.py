@@ -104,19 +104,19 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(employee["requests"])
         self.assertTrue(all(i["user_id"] == employee["user"]["id"] for i in employee["requests"]))
         self.api("login", "", {"username": "tech", "password": "123456", "client": "web"}, 403)
-        self.assertNotIn("shows", employee)
+        self.assertTrue(employee["shows"])
         self.assertNotIn("feedback", employee)
         self.assertTrue(all(i["type"] == "repair" for i in employee["reviews"]))
         self.assertTrue(all(i["reporter_id"] == employee["user"]["id"] for i in employee["tickets"]))
-        for route in ("requests/1/decision", "stock"):
+        for route in ("requests/1/decision", "stock", "shows"):
             for token in [self.staff, self.tech]:
                 self.api(route, token, {"role": "admin"}, 403)
         for route in ("workers", "tickets/1/advance", "workers/1/skills"):
             for token in [self.staff, self.admin]:
                 self.api(route, token, {"role": "tech"}, 403)
-        for route in ("requests", "workers", "stock", "tickets", "tickets/1/advance", "reviews"):
+        for route in ("requests", "workers", "stock", "tickets", "tickets/1/advance", "reviews", "shows", "shows/1/records"):
             self.api(route, self.web, {"client": "mobile"}, 403)
-        for route in ("shows", "feedback", "feedback/1/close", "repairs"):
+        for route in ("feedback", "feedback/1/close", "repairs"):
             self.api(route, self.admin, {}, 404)
         self.api("feedback/1/suggestions", self.staff, expected=404)
         self.api("reviews", self.staff, {"type": "show"}, 400)
@@ -410,6 +410,79 @@ class ApiTests(unittest.TestCase):
                 step("settle", note="核实已付")
             self.assertEqual(ticket()["callback"], current["callback"])
 
+    def new_show(self, day, **fields):
+        details = dict(team="演练戏班", title="乡音", category="锡剧", venue="临时剧场",
+                       date=day, time="13:00", fee=1800.50)
+        return self.api("shows", self.admin, {**details, **fields})["id"]
+
+    def test_show_slot_and_start_time(self):
+        base = dict(team="测试班", title="演出", category="越剧", venue="小厅",
+                    date="2024-01-01", time="12:30", fee=0)
+        for fields in [{"time": "24:00"}, {"date": "2024-02-30"}, {"fee": -1},
+                       {"fee": 0.123}, {"team": " "}, {"title": ""}, {"venue": ""}]:
+            self.api("shows", self.admin, dict(base, **fields), 400)
+        self.api("shows", self.admin, base)
+        self.api("shows", self.admin, dict(base, title="另一场"), 409)
+        sid = self.new_show("2099-01-01", team="下季新剧团")
+        state = self.api("state", self.staff)
+        self.assertFalse(next(s for s in state["shows"] if s["id"] == sid)["can_record"])
+        self.assertNotIn("下季新剧团", [t["team"] for t in state["show_teams"]])
+        self.api(f"shows/{sid}/records", self.tech, {}, 409)
+        self.api("reviews", self.tech, dict(type="show", target_id=sid, scores=[4]*4), 409)
+        self.api("shows/99999999/records", self.staff, {}, 404)
+
+    def test_single_sheet_and_revision_race(self):
+        sid = self.new_show("2025-05-12", team="河岸剧团")
+        url = f"shows/{sid}/records"
+        sheet = dict(attendance=24, service="提供茶水", votes=[0, 0, 0, 4, 16],
+                     income=120.10, note="希望增加字幕")
+        for fields in [{"votes": [1]*4}, {"votes": [0, -1, 0, 0, 0]}, {"votes": [False]*5},
+                       {"votes": [0, 0, 0, 0, 25]}, {"votes": [0.5]*5}, {"service": ""},
+                       {"attendance": -1}, {"attendance": 1.5}, {"income": 0.123}, {"income": -1}]:
+            self.api(url, self.staff, dict(sheet, **fields), 400)
+
+        def race(body):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: self.fetch("/api/" + url, self.staff, body), [0, 1]))
+            self.assertCountEqual([s for s, _ in results], [200, 409])
+            return next(r["id"] for s, r in results if s == 200)
+
+        initial = race(sheet)
+        new_sheet = dict(sheet, replace_id=initial, income=99.99, attendance=22)
+        self.api(url, self.tech, new_sheet, 403)
+        current = self.api(url, self.admin, new_sheet)["id"]
+        self.api(url, self.staff, new_sheet, 409)
+        latest = race(dict(new_sheet, replace_id=current))
+        state = self.api("state", self.web)
+        records = next(s for s in state["shows"] if s["id"] == sid)["records"]
+        self.assertEqual([r["id"] for r in records], [latest])
+        self.assertEqual(records[0]["votes"], sheet["votes"])
+        team = next(t for t in state["show_teams"] if t["team"] == "河岸剧团")
+        self.assertEqual((team["income"], team["attendance"], team["ballots"]), (99.99, 22, 20))
+        with closing(connect(self.database)) as db:
+            history = db.execute("SELECT income_cents FROM show_records WHERE show_id=? ORDER BY id", (sid,))
+            self.assertEqual([r[0] for r in history], [12010, 9999, 9999])
+
+    def test_show_audience_and_staff_scores(self):
+        a = self.new_show("2025-05-13")
+        b = self.new_show("2025-05-14")
+        before = self.api("state", self.staff)["reviews"]
+        for sid, votes in [(a, [0, 0, 0, 0, 9]), (b, [1, 0, 0, 0, 0])]:
+            self.api(f"shows/{sid}/records", self.tech, dict(service="引导入座", attendance=10,
+                                                            income=0, votes=votes))
+        review = dict(type="show", target_id=a, scores=[4, 5, 4, 4], comment="配合准时")
+        self.api("reviews", self.tech, dict(review, scores=[0, 5, 5, 5]), 400)
+        self.api("reviews", self.tech, review)
+        self.api("reviews", self.staff, dict(review, scores=[2, 4, 4, 4]))
+        self.api("reviews", self.staff, review, 409)
+        state = self.api("state", self.web)
+        self.assertEqual(before, state["reviews"])
+        show = next(s for s in state["shows"] if s["id"] == a)
+        self.assertEqual(len(show["reviews"]), 2)
+        team = next(t for t in state["show_teams"] if t["team"] == "演练戏班")
+        self.assertEqual((team["fee"], team["count"], team["ballots"]), (3601, 2, 10))
+        self.assertEqual((team["paper_avg"], team["staff_avg"], team["review_count"]), (4.6, 3, 2))
+
     def test_migrate_existing_database(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "旧库.db"
@@ -419,6 +492,8 @@ class ApiTests(unittest.TestCase):
                 db.execute("UPDATE materials SET unit='盒' WHERE name='乒乓球'")
                 db.execute("""INSERT INTO shows(team,title,category,venue,date,service,fee_cents,user_id)
                               VALUES('旧记录','旧演出','戏曲','戏楼','2024-01-01','接待',0,2)""")
+                db.execute("""INSERT INTO reviews(user_id,show_id,overall,score2,score3,score4,comment,created_at)
+                              VALUES(1,1,4,5,4,3,'原有评价','2024-01-01 19:00:00')""")
                 db.executemany("""INSERT INTO feedback(content,location,user_id,created_at)
                                   VALUES(?,'大厅',1,'2025-01-01 09:00:00')""",
                                [("空调损坏",), ("希望增加节目单",)])
@@ -426,9 +501,13 @@ class ApiTests(unittest.TestCase):
             initialize(path)
             initialize(path)
             with closing(connect(path)) as db:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
                 self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-                self.assertEqual(db.execute("SELECT COUNT(*) FROM shows").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM shows WHERE start_time=''").fetchone()[0], 1)
+                legacy = db.execute("SELECT team,title,service FROM shows WHERE id=1").fetchone()
+                self.assertEqual(tuple(legacy), ("旧记录", "旧演出", "接待"))
+                self.assertEqual(db.execute("SELECT comment FROM reviews WHERE show_id=1").fetchone()[0], "原有评价")
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM shows WHERE title='江南春晓'").fetchone()[0], 1)
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM tickets WHERE legacy_feedback IS NOT NULL").fetchone()[0], 1)
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM users WHERE username='tech'").fetchone()[0], 1)
                 self.assertEqual(db.execute("SELECT unit FROM materials WHERE name='乒乓球'").fetchone()[0], "盒")

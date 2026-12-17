@@ -58,7 +58,8 @@ export const pages={
   repairs:['外协档案','Users'],
   requests:['领用审批','ClipboardCheck'],
   inventory:['库存台账','Boxes'],
-  aging:['库龄分析','ChartNoAxesCombined']
+  aging:['库龄分析','ChartNoAxesCombined'],
+  shows:['戏楼演出','Drama']
 }
 export const brand=`<div class="brand"><img src="/logo.svg" alt="" width="42"><div>永联文体<small>场馆管理端</small></div></div>`
 export const connect=`<button class="btn connect" data-action="connect">${icon('Smartphone',17)} 手机端连接</button>`

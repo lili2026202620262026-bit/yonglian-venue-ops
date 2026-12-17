@@ -5,6 +5,40 @@ from datetime import datetime, timedelta
 from random import Random
 
 
+def theatre_examples(db):
+    """只在演示库首升到第 5 版时添加。历史演出和评价保留原样。"""
+    from theatre import create_show, record_show
+
+    admin = db.execute("SELECT id FROM users WHERE job_role='admin' ORDER BY id LIMIT 1").fetchone()
+    staff = db.execute("SELECT id FROM users WHERE job_role='staff' ORDER BY id LIMIT 1").fetchone()
+    if not admin or not staff:
+        return
+    registrar = {"role": "staff", "id": staff[0]}
+    today = datetime.now()
+    examples = [
+        (32, "水巷越剧团", "水乡旧事", "越剧", 1600, 40, [0, 0, 2, 10, 18], "唱腔清晰，希望增加字幕。", 4),
+        (24, "柳岸锡剧社", "桥边人家", "锡剧", 1500, 48, [0, 1, 2, 5, 32], "散场有序，加唱选段很受欢迎。", 5),
+        (17, "清音评弹社", "月下归舟", "评弹", 1200, 38, [0, 0, 4, 10, 16], "开场声音偏轻，后排希望提高音量。", 4),
+        (9, "水巷越剧团", "一河春水", "越剧", 1800, 46, [0, 0, 1, 7, 32], "观众喜欢互动唱段。", 5),
+        (0, "水巷越剧团", "江南春晓", "越剧", 1800, 0, [], "", 0),
+    ]
+    for days, team, title, category, fee, attendance, votes, note, score in examples:
+        start = (today - timedelta(days=days)).replace(hour=14, minute=0, second=0, microsecond=0)
+        if start > today:
+            start = (today - timedelta(hours=2)).replace(second=0, microsecond=0)
+        sid = create_show(db, admin[0], dict(team=team, title=title, category=category, venue="永联戏楼",
+                                            date=start.date().isoformat(), time=start.strftime("%H:%M"), fee=fee))
+        if not days:
+            continue
+        ended = (start + timedelta(hours=2)).isoformat(" ")
+        record_show(db, registrar, sid, dict(service="引导入座、提供茶水，散场回收评价表",
+                                             attendance=attendance, income=attendance * 5,
+                                             votes=votes, note=note), at=ended)
+        db.execute("""INSERT INTO reviews(user_id,show_id,overall,score2,score3,score4,comment,created_at)
+                      VALUES(?,?,?,?,?,?,?,?)""",
+                   (admin[0], sid, score, score, 4, 5, "按时到场，配合完成开演前的试音。", ended))
+
+
 MATERIALS = [
     # 名称、类别、单位、期末库存、预警线
     ("羽毛球", "体育用品", "筒", 6, 8),

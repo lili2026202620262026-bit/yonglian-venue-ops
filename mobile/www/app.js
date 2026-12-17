@@ -5,7 +5,7 @@ const app = $('#app');
 const nativeApp = navigator.userAgent.includes('YonglianAndroid');
 const tabs = {home:'工作台', materials:'物资', workers:'维修', me:'我的'};
 const statusName = {pending:'待审批', approved:'已通过', rejected:'已驳回', reported:'待提交', dispatched:'待接单', accepted:'待上门', onsite:'维修中', completed:'待跟款', closed:'已结清'};
-const dimensions = {repair:['综合评分','专业程度','维修效果','沟通能力']};
+const dimensions = {repair:['综合评分','专业程度','维修效果','沟通能力'],show:['综合评分','表演水平','互动氛围','守时配合']};
 const secondary = window.self !== window.top && location.search === '?slot=tech';
 const storage = secondary ? sessionStorage : localStorage;
 const key = secondary ? 'yl.rehearsal.tech' : 'yl.mobile.login';
@@ -179,6 +179,7 @@ function render(restore=false) {
   if (active) $('#filters').scrollLeft=active.offsetLeft-$('#filters').offsetLeft-24;
   if (r.page==='materials') showCart();
   if (r.page==='report') highlightCategory();
+  if (r.page==='showRecord') updateVotes();
   if ($('#matches')) showMatches(r.id);
   document.querySelectorAll('img[data-photo]').forEach(loadPhoto);
   if ($('#stockTotal')) updateStock();
@@ -297,6 +298,7 @@ app.addEventListener('click',event=>{
       document.querySelectorAll('.preset').forEach(b=>b.classList.toggle('on',b===el));
       break;
     }
+    case 'chooseTeam': $('#team').value=v;break;
     case 'clear': $('#query').value=''; r.q=''; updateList();break;
   }
 });
@@ -306,6 +308,7 @@ app.addEventListener('input',event=>{
   if ($('#stockTotal')) updateStock();
   if (input.id==='query') {route().q=input.value;updateList();}
   if (input.id==='category') highlightCategory();
+  if ($('#voteSummary')) updateVotes();
   if (input.id==='intakeText') {
     route().intakeText=input.value;
     $('#intakeResult').innerHTML=intakeResult(route());

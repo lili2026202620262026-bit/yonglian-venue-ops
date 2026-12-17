@@ -375,6 +375,45 @@ article:last-child{padding-bottom:0;border:0}
   .handover-focus .mini{padding-inline:12px}
   nav button{min-width:0}
 }
+/* 戏楼场次与戏班口碑 */
+.show-rank{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--soft);color:var(--brand)}
+.show-card{background:linear-gradient(120deg,#102f59,#195bc7);color:white;border-radius:14px;overflow:hidden;margin-bottom:15px}
+.show-lead,.show-numbers,.show-paper{display:flex;align-items:center}
+.show-lead{justify-content:space-between;padding:16px 18px;gap:10px;background:linear-gradient(110deg,transparent,#ffffff16);font-size:13px;color:#d6e5ff}
+.show-lead strong{font-size:17px;color:white}
+.show-lead strong+div{margin-top:3px}
+.show-numbers{padding:15px 0}
+.show-numbers .metric{flex:1;min-width:0;padding-inline:17px;color:#d6e5ff;font-size:12px;border-color:#ffffff40}
+.show-numbers .metric strong{color:white;font-size:20px}
+.show-paper{background:#f3f7fd;border-radius:12px;padding:14px;gap:15px}
+.show-paper-score{text-align:center;font-size:36px;font-weight:650;line-height:1.2;min-width:30%;color:#134eaa}
+.show-paper-score small{display:block;margin-top:7px}
+.show-breakdown{flex:1;display:grid;gap:5px}
+.show-breakdown div{display:grid;align-items:center;grid-template-columns:30px 1fr 61px;font-size:12px;color:#526685}
+.show-breakdown div span:last-child{text-align:right}
+.show-breakdown i,.show-breakdown b{display:block;height:7px;border-radius:10px}
+.show-breakdown i{background:#e1eafa}
+.show-breakdown b{background:#3474d9}
+.show-note{margin-top:12px}
+@media(min-width:1091px) and (max-height:820px){
+  nav button{height:42px;margin-bottom:4px}
+  .navlabel{padding-block:16px 8px}
+  .side-note{padding-block:24px 14px}
+}
+@media(max-width:650px){
+  .show-numbers .metric{padding-inline:10px}
+  .show-numbers .metric strong{font-size:16px}
+  .show-paper{padding:12px;gap:8px}
+  .show-paper-score{font-size:28px}
+  nav{overflow-x:auto}
+  nav button{min-width:44px}
+}
+@media(max-width:365px){
+  nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  nav button{flex-direction:row;height:42px;font-size:11px}
+  nav button svg{width:16px}
+  main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+}
 @media print{
   body:has(dialog[open]){overflow:visible;background:#fff}
   #app,#toast,dialog header button,dialog button.link,.detail-link{display:none}
