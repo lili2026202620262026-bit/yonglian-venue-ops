@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">永联文体</string>
+    <string name="connect_title">连接工作台</string>
+    <string name="instruction">请连接同一个热点，填入电脑上「手机端连接」显示的最新地址。</string>
+    <string name="server_label">本地服务器</string>
+    <string name="server_example">如 192.168.43.102</string>
+    <string name="port_hint">默认端口 8765，支持粘贴完整的手机访问地址。</string>
+    <string name="connect">连接并进入</string>
+    <string name="checking">正在连接…</string>
+    <string name="retry">重新连接</string>
+    <string name="cancel">返回工作台</string>
+    <string name="bad_address">请输入局域网 IPv4 地址，可在后面加上端口号，如 192.168.43.102:8765。</string>
+    <string name="failed_connect">未连上电脑。重连热点后 IP 可能变化，请核对电脑当前地址并在上方修改。若地址正确，请确认服务已启动且防火墙允许访问。</string>
+    <string name="failed_load">工作台加载失败。请确认电脑已启用手机页面并保持联网。</string>
+</resources>

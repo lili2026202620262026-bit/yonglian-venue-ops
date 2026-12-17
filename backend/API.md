@@ -1,0 +1,108 @@
+# 永联文体 · 局域网 API
+
+在项目根目录使用 Python 3.9 及以上版本运行 `python backend/server.py`。只用标准库。管理页位于 `/`，移动端位于 `/mobile/`，默认监听 `0.0.0.0:8765`。首次启动自动在 `backend/data/yonglian.db` 创建示例数据。重复启动会沿用已有数据。可通过 `--host`、`--port`、`--db` 指定监听地址、端口与数据库文件。
+
+使用 `python backend/test_api.py` 在临时数据库中执行接口回归测试。测试包含历史数据升级、角色隔离、并发审批、先进先出分摊、工单全流程、图片权限、待办提醒和备份恢复。测试读取 `mobile/www/samples/stock.jpg` 作为上传样例。
+
+首次启动自动升级旧数据库。旧物资名称和单位、申请、维修流水等保持原样。旧库没有采购单价，升级时以演示价格回算历史批次。已存在按盒计量的乒乓球时另加单只计量的物资。原演出及意见建议记录保存在原表，未办结的设施类问题转入报修。升级与演示数据补充在同一个事务内完成，使用 `PRAGMA user_version=3` 避免重复写入。
+
+## 恢复路演示例
+
+如需重新彩排，先关闭服务并退出打开该库的其他数据库工具。在项目根目录运行 `python backend/reset_demo.py` 仅查看目标及提示。确认恢复时运行 `python backend/reset_demo.py --confirm`。脚本检查 8765 端口和数据库占用情况，先用 SQLite 备份接口将现有内容保存至 `backend/data/backups/` 下按时间命名的文件，校验后再生成当天的演示数据。此操作仅针对默认数据库。重启服务后，请在手机和电脑重新登录。
+
+## 会话与读取
+
+所有接口使用 UTF-8 JSON。除登录、健康检查和网络地址外，均需请求头 `Authorization: Bearer <token>`。会话有效期 24 小时，退出登录时立即失效。演示使用局域网 HTTP，请只在受信任的热点内使用虚拟数据。
+
+失败时返回 HTTP 4xx 与 `{"error":"中文提示"}`。401 需要重新登录，403 表示当前身份或登录端无权限，409 表示业务状态冲突。此时可重新读取状态。ID 为整数，日期为 YYYY-MM-DD，时间为 YYYY-MM-DD HH:mm:ss，均按服务器本地时间记录。字段后的 ? 表示可选。
+
+- GET /api/health → {ok:true}
+- GET /api/network → {ips:["192.168.1.100", ...],port:8765}。返回笔记本局域网 IPv4 地址及监听端口。
+- POST /api/login `{username,password,client:"mobile"|"web"}` → `{token,user}`。演示账号 staff 和 staff2（前台）、tech（设备维保）、admin（仓管）密码均为 123456。user 包含 id、username、name、department、role。role 为 staff、tech 或 admin。
+- POST /api/logout `{}` → `{ok:true}`
+- GET /api/state 返回当前账号的业务数据。前台界面每 3 秒自动同步，表单填写期间保留输入。
+
+```
+{
+  user,
+  materials:[{id,name,category,unit,stock,threshold,unit_price,stock_value,last_out_at,oldest_days,stale_qty,forecast}],
+  requests:[{id,user_id,user_name,department,items:[{material_id,qty}],purpose,status,created_at,decided_at,decided_by,comment}],
+  movements:[{id,material_id,delta,note,user_name,request_id,created_at,batch_id,amount,allocations}],
+  batches:[{id,material_id,qty,remaining,unit_price,total,photo_id,note,user_name,created_at,age_days}],
+  workers:[{id,name,category,skills,phone,note}],
+  repairs:[{id,worker_id,title,location,date,cost,note,feedback_id,user_name,ticket_id,category}],
+  reviews:[{id,type:"repair",target_id,user_id,user_name,scores,comment,created_at}],
+  tickets:[{id,title,location,category,description,photo_id,reporter_id,reporter_name,owner_name,status,
+            created_at,updated_at,stage_at,external_no,worker_id,plan,scheduled_at,arrived_at,completed_at,
+            done_photo_id,cost,repair_id,finance_note,closed_at,events:[{id,action,note,user_name,created_at}]}],
+  reminders:[{key,type,target_id,title,body,level,due_at,days}]
+}
+```
+
+管理网页只允许仓管登录，可以查询和审批。移动端三个角色都可报修、申请领用、查看维修历史与外协档案、对已完工的维修评分。仓管可查看所有申请及工单，维保可查看所有工单。其余情况仅返回本人的申请或工单。旧维修的 feedback_id 仅保留历史关联。各 POST 业务接口成功后返回 `{id}`，请刷新状态读取结果。
+
+## 员工账号
+
+仅在手机端操作。建号、重置和改密时新密码为 8 到 64 个字符，原始密码不会保存在数据库或列表中。
+
+- 仓管 GET /api/accounts 返回 `{accounts:[{id,username,name,department,role,enabled}]}`。
+- 仓管 POST /api/accounts 提供 `{username,name,department,role,password}`。登录名为 3 至 32 个字母、数字、短横线或下划线，姓名和部门各 1 至 30 个字符。
+- 仓管 POST /api/accounts/{id} 提供 `{enabled:true|false}` 或 `{password}`，不可操作自己。停用、重置密码后旧会话失效。停用维保员时，未结单转交给另一位在职维保员，最后一位在职维保员不能停用。
+- 个人 POST /api/password 提供 `{old_password,password}`，成功后需重新登录。
+
+## 工单与跟款
+
+| 请求 | 权限与字段 |
+| --- | --- |
+| POST /api/tickets | 移动端全员。title、location、category、description?、photo? |
+| POST /api/tickets/{id}/advance | 移动端维保。action 和对应字段见下表 |
+| GET /api/tickets/{id}/suggestions | 在工单可见范围内查询外协建议 |
+| GET /api/photos/{id} | 带登录凭证获取 JPEG 原图。入库凭证随台账共享，工单附件按工单可见范围返回 |
+| GET /api/reminders | 返回 `{reminders:[...]}`，与 state 中的提醒一致 |
+
+首次报修自动生成 report 事件，初始状态为 reported。推进时由后端核对当前节点并写入操作人和时间。同一节点只能推进一次，重复请求返回 409。
+
+| action | 目标状态 | 必要信息 |
+| --- | --- | --- |
+| dispatch | dispatched | external_no，已在内部系统办理的派单号 |
+| accept | accepted | worker_id、plan、scheduled_at |
+| arrive | onsite | 自动记录实际到场登记时间 |
+| complete | completed | worker_id、completed_at、photo、cost、note?。允许更正实际外协人员，创建唯一维修记录 |
+| settle | closed | note，维保员记录财务办理结果。系统不发起支付 |
+| follow | 保持当前状态 | note，未结清工单可追加跟进记录，原阶段计时保持不变 |
+
+预约及完工时间支持精确到分钟或秒。预约不得早于派单所在分钟。完工不得早于到场所在分钟或晚于当前时间。同一分钟填报的完工时间按实际到场时间修正下限。报修与维修记录中金额单位为元，数据库以整数分存储。
+
+未结清工单进入维保员和仓管的待办。一个阶段超过 24 小时未推进转为紧急提醒，预约上门晚于这个时间时以预约时间为限。提醒键按工单、阶段和本地自然日生成，同一日追加跟进不重复通知。仓管同时收到待审批、低库存和积压提醒。前台在本人的工单列表查看进度。
+
+## 外协人员
+
+- POST /api/workers `{name,skills,phone,note?}`，仅移动端维保。
+- POST /api/workers/{id}/skills `{skills}`，仅移动端维保。skills 为 1 至 12 个分类组成的数组，首项是主类别。
+- POST /api/reviews `{type:"repair",target_id,scores,comment?}`，target_id 为维修记录编号。scores 为四个 1 至 5 的整数，依次表示综合、专业程度、维修效果、沟通能力。每人每次限一评。
+
+工单建议返回 `{category,workers:[{id,example}]}`。按当前工单类别匹配人员的全部技能，“其他”类结合标题、描述和设备别名推断。使用连续两三个字的 TF-IDF 余弦相似度匹配人员特长和同类维修历史，综合相似度 65%、同类评价 25% 和同类维修次数 10% 排序。评分以两次 4 星作平滑处理，次数最多计五次。最多建议两人，example 优先提供标题直接相关的历史项目。该功能在本地计算，不自动派单。
+
+## 入库和领用
+
+- POST /api/stock `{material_id,qty,unit_price,photo,note?}`，仅移动端仓管。首次建档时用 `{name,category,unit,threshold}` 代替 material_id。返回入库流水编号。
+- POST /api/requests `{items:[{material_id,qty}],purpose}`，移动端全员。每种物资限一行，提交时不占用库存。
+- POST /api/requests/{id}/decision `{status:"approved"|"rejected",comment?}`，仓管可从管理网页或手机审批。通过后按批次时间及编号先进先出，出库成本为各批次实际分摊之和。任一物资库存不足时整单回滚。驳回须填写理由。
+
+库存低于或等于 threshold 时提醒。剩余批次自入库满 90 个自然日起计入积压，满 365 天提高提醒级别。unit_price 取最近入库单价，stock_value 取全部现存批次金额之和。流水 delta 正值表示入库，负值表示出库。amount 始终按非负金额展示。
+
+每种物资的 forecast 按最近 30 个自然日（含今天）实际出库流水实时计算。待审批、被驳回及入库数据不计入用量。结果供仓管判断补货量，不自动采购。
+
+| 字段 | 含义 |
+| --- | --- |
+| used_30 | 30 天内出库总量 |
+| active_days | 有出库的自然日数，同日多次只算一天 |
+| days_left | 以 30 天日均用量估算现有库存可用天数，向下取整。无出库时为 null，表示样本不足 |
+| suggested_qty | 将未来 14 天的预计用量向上取整，加上预警下限，再减去现有库存。负数按 0 计。无出库时仅建议补足预警下限 |
+
+## 输入范围
+
+- 图片为 `data:image/jpeg;base64,...`，解码后不超过 1 MiB。提交的整个 JSON 最多 1.5 MiB。
+- 数量为 1 至 99999 的整数，预警线为 0 至 99999 的整数。金额 0 至 99999999.99 元，最多两位小数。
+- 联系电话长度为 5 至 25 个字符，至少含 5 位数字，支持空格、加号、半角括号和短横线。
+- 外协人员姓名及单个技能分类最多 40 字，标题、物资名称、内部单号与地点最多 80 字，计量单位最多 12 字。用途、方案、描述、意见、备注等最多 500 字。

@@ -1,0 +1,10 @@
+.gradle/
+.idea/
+.local/
+*.iml
+local.properties
+**/build/
+*.apk
+*.idsig
+*.keystore
+gradle/wrapper/gradle-wrapper.jar

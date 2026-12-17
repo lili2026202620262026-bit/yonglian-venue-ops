@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="/logo.svg">
+  <title>永联文体 · 同屏演练</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#e8eef7;color:#264065;font:14px "Microsoft YaHei",sans-serif;--mobile:clamp(320px,26vw,405px)}
+    .pair{display:grid;grid-template-columns:var(--mobile) minmax(0,1fr);gap:16px;padding:14px 16px 16px;height:100dvh;min-width:1024px;min-height:600px}
+    [hidden]{display:none!important}
+    .triple{--mobile:clamp(322px,24vw,405px);grid-template-columns:var(--mobile) var(--mobile) minmax(0,1fr);min-width:1200px}
+    section{display:flex;flex-direction:column;gap:12px;min-height:0}
+    header{display:flex;align-items:center;gap:12px;font-weight:600;padding-inline:4px;min-height:23px}
+    button{margin-left:auto;border:1px solid #b3c7e9;color:#195bc7;background:#f3f8ff;border-radius:7px;padding:3px 9px;cursor:pointer}
+    a{margin-left:auto;color:#496896;text-decoration:none;font-size:12px;font-weight:400}
+    a:hover{text-decoration:underline}
+    i{width:9px;height:9px;background:#3d7ee0;border-radius:50%}
+    .frame{border-radius:14px;overflow:hidden;border:1px solid #d0daed;box-shadow:0 2px 8px #162a4d09;flex:1;background:#fff;position:relative}
+    .handset{border-radius:24px;border:4px solid #2a4162}
+    iframe{display:block;width:100%;height:100%;border:none;transform-origin:top left;position:absolute}
+    @media(max-width:1240px){.pair{gap:10px;padding-inline:9px}}
+  </style>
+</head>
+<body>
+  <div class="pair">
+    <section>
+      <header><i></i>员工端 · 浏览器预览<button id="toggle" aria-pressed="false">增加维保端</button></header>
+      <div class="frame handset"><iframe title="员工端" src="/mobile/"></iframe></div>
+    </section>
+    <section hidden id="second">
+      <header><i></i>维保端 · 独立登录</header>
+      <div class="frame handset"><iframe title="维保端" id="tech"></iframe></div>
+    </section>
+    <section>
+      <header><i></i>场馆管理端<a href="/" target="_blank" rel="noopener">单独打开 ↗</a></header>
+      <div class="frame" id="right"><iframe title="管理端" src="/"></iframe></div>
+    </section>
+  </div>
+  <script>
+    const right=document.querySelector('#right'),page=right.firstElementChild
+    const toggle=document.querySelector('#toggle'),second=document.querySelector('#second')
+    toggle.onclick=()=>{
+      const show=second.hidden
+      const tech=document.querySelector('#tech')
+      if(show&&!tech.hasAttribute('src'))tech.src='/mobile/?slot=tech'
+      second.hidden=!show
+      document.querySelector('.pair').classList.toggle('triple',show)
+      toggle.textContent=show?'收起维保端':'增加维保端'
+      toggle.setAttribute('aria-pressed',String(show))
+    }
+    new ResizeObserver(()=>{
+      const scale=Math.min(1,right.clientWidth/(second.hidden?1110:946))
+      page.style.width=100/scale+'%'
+      page.style.height=100/scale+'%'
+      page.style.transform='scale('+scale+')'
+    }).observe(right)
+  </script>
+</body>
+</html>
