@@ -296,3 +296,25 @@ input[type="datetime-local"] { max-width:100%; min-width:0 }
 .forecast small { color:#486181 }
 .suggestion { display:inline-flex; align-items:center; gap:5px; color:var(--blue); font-size:14px; font-weight:600; margin-top:8px }
 #filters .chip { padding-inline:12px }
+
+/* A short intake draft is optional. The normal editor always stays available. */
+.intake { background:linear-gradient(135deg,#e7f1ff,#f8fbff); border:1px solid #cedff8; padding:10px 14px 13px }
+.intake label,.report-source label { font-size:14px; color:var(--deep); font-weight:600 }
+.intake label svg { color:var(--blue); margin-right:3px }
+.intake textarea { display:block; background:white; font-size:14px; padding:9px 11px; border:1px solid #d6e4f6; border-radius:10px; resize:vertical; margin:6px 0 9px }
+.intake textarea:focus { border-color:var(--blue) }
+.intake small,.member-reply small { margin-top:0 }
+.intake .primary,.member-todo .primary { flex:none; height:36px; border-radius:10px; font-size:14px; padding:0 13px }
+#intakeResult:not(:empty) { border-top:1px solid #d7e4f8; margin-top:11px; padding-top:9px }
+#intakeResult strong { display:block; font-size:13px; margin:0 0 4px }
+#intakeResult button { text-align:left; font-size:13px; min-height:36px }
+.intake-alert { background:#fff4e3; color:#894809; padding:11px; border-radius:10px; margin-top:9px; font-size:13px }
+.intake-alert .row { padding:8px 0 }
+.intake-alert label { color:inherit; font-size:13px; display:flex; align-items:center; gap:7px; min-height:34px; border-top:1px solid #eedfc8; padding-top:5px }
+.intake-alert input { appearance:auto; accent-color:var(--blue); width:18px; height:18px }
+.report-source { margin:-5px 0 13px; padding-bottom:12px; border-bottom:1px solid var(--line) }
+.report-source select { appearance:auto; width:auto; font-size:14px; color:var(--blue); background:var(--soft); padding:8px 10px; border-radius:10px; font-weight:550 }
+.member-todo { border:1px solid #efd4a5; background:#fffbf4 }
+.member-todo b { color:#915008 }
+.member-reply b { color:#107257 }
+.member-reply p { margin-top:7px }

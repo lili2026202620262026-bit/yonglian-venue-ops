@@ -8,7 +8,7 @@ const nextSteps={
   onsite:['complete','登记完工','现场验收后，记录实际人员、费用和完工照片。'],
   completed:['settle','登记已结清','请跟进财务付款，核实已付后登记结果。']
 };
-const eventName={report:'员工报修',dispatch:'已提交内部系统',accept:'外协接单',arrive:'到场维修',complete:'完工验收',settle:'财务已结清',follow:'跟进记录'};
+const eventName={report:'发起报修',dispatch:'已提交内部系统',accept:'外协接单',arrive:'到场维修',complete:'完工验收',settle:'财务已结清',follow:'跟进记录',callback:'会员回访'};
 const skills=['空调','水电','音响灯光','场馆设施','其他'];
 const skillTags=i=>i.skills.map(k=>`<span class="tag">${esc(k)}</span>`).join(' ');
 
@@ -32,6 +32,7 @@ function ticketCard(i) {
     <span class="between"><b>${esc(i.title)}</b>${statusTag(i.status)}</span>
     <span class="location">${icon('pin',14)} ${esc(i.location)}　·　${esc(i.category)}</span>
     <small>${code(i)} · ${esc(i.reporter_name)} · ${timeText(i.created_at)}</small>
+    ${i.source==='member'?`<span class="tag ${pendingCallback(i)?'pending':''}">${i.callback?'会员已回访':pendingCallback(i)?'会员待回访':'会员反馈'}</span>`:''}
     ${urgent?`<span class="urgent-text">${icon('timer',15)} 已等待 ${alert.days} 天，请及时跟进</span>`:''}
   </button>`;
 }
@@ -56,12 +57,13 @@ function ticketView(r) {
   const review=i.repair_id?btn('查看完工记录与评价',jump('repair',i.repair_id),'card logout wide','star'):'';
   return main('维修工单',`
     <section class="card">
-      <div class="between"><span class="muted">${code(i)}</span>${statusTag(i.status)}</div>
+      <div class="between"><span class="muted">${code(i)}${i.source==='member'?' · 会员反馈':''}</span>${statusTag(i.status)}</div>
       <h2 class="subject">${esc(i.title)}</h2>
       <div class="track">${labels.map((label,n)=>`<span class="${n<=step?'passed':''}">${icon('check',13)}${label}</span>`).join('')}</div>
       ${can?`<div class="notice ${urgent?'urgent':''}"><b>${urgent?'已超时，请尽快跟进':'下一步'}</b> ${nextSteps[i.status][2]}
         ${alert?.due_at?`<small>提醒时间　${timeText(alert.due_at)} · 未处理将每天提醒</small>`:''}</div>`:''}
     </section>
+    ${memberPanel(i)}
     ${can && i.status==='reported'?`<div class="card flush">${btn('复制工单内容',action('copy'),'link','list')}</div>`:''}
     ${worker?`<div class="card flush">${menu(worker.name+' · '+worker.phone,'me',jump('worker',worker.id))}</div>`:''}
     ${images?`<div class="photos">${images}</div>`:''}

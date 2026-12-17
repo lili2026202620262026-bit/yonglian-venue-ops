@@ -1,5 +1,6 @@
 import {$,esc,icon,avatar,brand,connect,qrCode,prepare,pages,csvFile} from './ui.js'
 import {dashboard} from './dashboard.js'
+import {handover,briefText} from './handover.js'
 import {records,detail,firstTab} from './records.js'
 
 const app=$('#app'),dialog=$('dialog'),key='yl.web.token'
@@ -80,8 +81,8 @@ function login(){
 function renderShell(){
   app.innerHTML=`<aside>
     ${brand}
-    <nav>${Object.entries(pages).map(([p,[name,symbol]],i)=>`
-      ${i===1||i===3?`<div class="navlabel">${i===1?'设备维保':'物资管理'}</div>`:''}
+    <nav>${Object.entries(pages).map(([p,[name,symbol]])=>`
+      ${p==='tickets'||p==='requests'?`<div class="navlabel">${p==='tickets'?'设备维保':'物资管理'}</div>`:''}
       <button data-go="${p}" title="${name}">${icon(symbol,19)}<span>${name}</span><b hidden></b></button>`).join('')}
     </nav>
     <div class="side-art"></div>
@@ -113,7 +114,7 @@ function draw(){
   })
   const input=document.activeElement?.id==='query'?$('#query'):null
   const pos=input?.selectionStart
-  $('main').innerHTML=state.page==='home'?dashboard(db,state.days):records(db,state)
+  $('main').innerHTML=state.page==='home'?dashboard(db,state.days):state.page==='handover'?handover(db):records(db,state)
   if(input&&$('#query')){
     $('#query').focus({preventScroll:true})
     $('#query').setSelectionRange(pos,pos)
@@ -163,7 +164,7 @@ async function sync(force=false){
 }
 
 function navigate(page,tab){
-  Object.assign(state,{page,tab:page==='home'?'':tab||firstTab(page),filter:'',query:'',num:1})
+  Object.assign(state,{page,tab:['home','handover'].includes(page)?'':tab||firstTab(page),filter:'',query:'',num:1})
   draw()
   window.scrollTo(0,0)
 }
@@ -271,6 +272,20 @@ document.addEventListener('click',async e=>{
     case 'minimize':app.classList.toggle('compact');break
     case 'account':menu.hidden=!menu.hidden;break
     case 'download':csvFile(...records(db,state,true));break
+    case 'copy-handover':{
+      if($('#sync')?.classList.contains('offline')){notify('当前连接中断，请先刷新核对数据');break}
+      const text=briefText(db)
+      try{
+        await navigator.clipboard.writeText(text)
+        notify('已复制脱敏交班摘要，可粘贴至班组群')
+      }catch{
+        if(!db)return
+        stack=[]
+        modal('复制交班摘要','<p>当前浏览器限制自动复制，请手动复制下方文字。</p><textarea readonly rows="10" aria-label="脱敏交班摘要">'+esc(text)+'</textarea>')
+        $('textarea',dialog).select()
+      }
+      break
+    }
     case 'sync':await sync(true);break
     case 'print':window.print();break
     case 'close':dialog.close();break

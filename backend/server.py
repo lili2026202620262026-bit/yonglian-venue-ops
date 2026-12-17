@@ -128,8 +128,10 @@ class Handler(BaseHTTPRequestHandler):
                 if route == "/api/health":
                     return self.reply(200, {"ok": True})
                 if route == "/runtime.js":
-                    return self.reply(200, b"window.YL_DEMO=" + (b"true;" if self.server.demo else b"false;"),
-                                      "text/javascript; charset=utf-8")
+                    flags = b"window.YL_DEMO=" + (b"true;" if self.server.demo else b"false;")
+                    if self.server.demo and self.server.practice:
+                        flags += b"window.YL_PRACTICE=true;"
+                    return self.reply(200, flags, "text/javascript; charset=utf-8")
                 if route == "/api/network":
                     return self.reply(200, {"ips": local_ips(), "port": self.server.server_port})
                 if not route.startswith("/api/"):
@@ -164,6 +166,7 @@ class AppServer(ThreadingHTTPServer):
     daemon_threads = False
     guard = None
     stop_notifications = None
+    practice = False
 
     def server_close(self):
         if self.stop_notifications is not None:

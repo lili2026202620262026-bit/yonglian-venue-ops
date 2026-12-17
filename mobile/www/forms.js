@@ -141,11 +141,22 @@ function editView(r) {
     }
     case 'report':
       title='发起报修';submit='提交给设备维保员';
-      body=box(input('故障位置','location','例如：健身房休息区')+
+      body=intakePanel(r)+box(
+        `<div class="report-source between"><label for="source">报修来源</label>
+          <select name="source" id="source"><option value="staff">员工发现</option><option value="member">会员反馈</option></select></div>`+
+        input('故障位置','location','例如：健身房休息区')+
         input('故障标题','title','例如：空调出风量小')+
         categoryField('故障类型',skills)+photoInput('fault')+
         textArea('情况说明','description','补充故障现象或影响范围',false));
       break;
+    case 'callback': {
+      const i=find('tickets',r.id);
+      title='登记会员回访';submit='确认已回访';
+      body=info([['工单',code(i)],['故障',i.title],['地点',i.location],['完工时间',timeText(i.completed_at)]])+
+        '<div class="notice">请先向会员反馈维修结果，再登记回访情况。系统不会自动发送消息。</div>'+
+        box(textArea('回访记录','note','填写回复方式和结果，请勿记录会员姓名、电话等隐私'));
+      break;
+    }
     case 'advance':
       [title,body,submit]=advanceForm(r);
       break;
@@ -196,7 +207,13 @@ async function submitEdit(r,data) {
         } else replace('worker',{id});
       },'已建立外协档案');
     case 'report':
+      if (r.intakeText?.trim() && r.intakeText.trim()!==r.intake?.text &&
+          !window.confirm('上方原文尚未重新识别。确认只提交下方已填的报修信息吗？')) return;
       return commit('tickets',{...data,photo:r.photo},toDetail('ticket'),'报修已提交给设备维保员');
+    case 'callback':
+      return commit('tickets/'+r.id+'/callback',{note:data.note},()=>{
+        pop();$('main').scrollTop=0;
+      },'会员回访已记录');
     case 'advance':
       if (r.step==='complete' && !r.photo) {toast('请上传完工照片');return;}
       for (const name of ['completed_at','scheduled_at']) if (data[name]) data[name]=data[name].replace('T',' ');

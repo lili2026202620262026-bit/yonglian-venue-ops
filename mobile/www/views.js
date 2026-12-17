@@ -43,6 +43,7 @@ function homeView() {
   const pending=db.requests.filter(x=>x.status==='pending');
   const own=db.requests.filter(i=>i.user_id===db.user.id);
   const mine=db.tickets.filter(i=>i.reporter_id===db.user.id);
+  const waiting=mine.filter(pendingCallback);
   const urgent=db.reminders.filter(i=>i.level==='urgent');
   const low=db.materials.filter(i=>i.stock<=i.threshold);
   const stale=db.materials.filter(i=>i.stale_qty>0);
@@ -83,6 +84,8 @@ function homeView() {
       <div class="org">${esc(db.user.department)} · ${roleLabel()}</div>
     </div>
     <div class="card shortcuts">${links}</div>
+    ${waiting.length?`<div class="card flush member-todo">
+      ${reminder('phone',3,'待我回访 · '+waiting.length+' 单',waiting[0].location+' · '+waiting[0].title,action('scope','callback'),'查看')}</div>`:''}
     ${mainContent}
   `,`<div class="row"><button class="sync" aria-label="同步数据" ${action('sync')}>${icon('sync',19)}</button>
     ${tech()||admin()?`<button class="notify" aria-label="工作提醒" ${action('alerts')}>${icon('bell',22)}${db.reminders.length?`<i>${db.reminders.length}</i>`:''}</button>`:`<button aria-label="我的" ${jump('me')}>${avatar(db.user.name)}</button>`}</div>`);
@@ -199,9 +202,9 @@ function listContent(r) {
     case 'tickets':
       items=db.tickets.filter(i=>match(code(i),i.title,i.location,i.category,i.description,i.reporter_name,i.external_no));
       items.sort((a,b)=>b.id-a.id);
-      filters=[...(admin()||tech()?[['mine','我报修的']]:[]),...statusFilters(Object.keys(nextSteps).concat('closed'))];
+      filters=[...(admin()||tech()?[['mine','我报修的']]:[]),['callback','待我回访'],['member','会员反馈'],...statusFilters(Object.keys(nextSteps).concat('closed'))];
       if (!admin()&&!tech() && r.filter==='mine') r.filter='';
-      filterBy=i=>[i.status,i.reporter_id===db.user.id?'mine':''];
+      filterBy=i=>[i.status,i.source,i.reporter_id===db.user.id?'mine':'',pendingCallback(i)&&i.reporter_id===db.user.id?'callback':''];
       draw=ticketCard;none='还没有工单，可在右上角发起报修';break;
     case 'alerts':
       items=db.reminders.filter(i=>match(i.title,i.body));

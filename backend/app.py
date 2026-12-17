@@ -14,7 +14,8 @@ from inventory import create_request, decide, inventory, receive
 from migrate import upgrade
 from reminders import reminders
 from suggestions import suggest
-from tickets import advance, edit_worker, get_photo, list_tickets, report, staff_profiles
+from tickets import advance, callback, edit_worker, get_photo, list_tickets, report, staff_profiles
+from intake import draft
 
 
 def connect(path):
@@ -42,28 +43,29 @@ def initialize(path):
     from seed import populate
 
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
     with closing(connect(path)) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 3:
+        if version > 4:
             raise RuntimeError("当前服务版本过低，请使用与数据库匹配的程序")
-        if version < 3:
-            v3 = Path(__file__).with_name("schema_v3.sql").read_text(encoding="utf-8")
+        if version < 4:
+            parts = ["schema_v4.sql"]
+            if version < 3:
+                parts.insert(0, "schema_v3.sql")
             if version < 2:
-                v2 = Path(__file__).with_name("schema_v2.sql").read_text(encoding="utf-8")
-                v3 = schema + "\n" + v2 + "\n" + v3
-            db.executescript("BEGIN IMMEDIATE;\n" + v3)
+                parts = ["schema.sql", "schema_v2.sql"] + parts
+            changes = "\n".join(Path(__file__).with_name(p).read_text(encoding="utf-8") for p in parts)
+            db.executescript("BEGIN IMMEDIATE;\n" + changes)
             if version < 2:
                 if not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
                     populate(db, password_hash)
                 upgrade(db, password_hash)
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_mode'").fetchone():
+            if version < 3 and not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_mode'").fetchone():
                 # 仅为演示库中原有的合成档案开放第二个员工账号，不覆盖任何已有凭据。
                 db.execute("""UPDATE OR IGNORE users SET username='staff2',password_hash=?
                               WHERE id=3 AND name='周雨桐' AND username IS NULL AND password_hash IS NULL
                               AND job_role='staff'""", (password_hash("123456"),))
-            db.execute("PRAGMA user_version=3")
+            db.execute("PRAGMA user_version=4")
 
 
 def password_hash(password, salt=None):
@@ -230,6 +232,9 @@ def write_data(db, route, user, client, body):
         return create_request(db, uid, body)
     if route == "/api/tickets":
         return report(db, uid, body)
+    reply = re.fullmatch(r"/api/tickets/([0-9]{1,19})/callback", route)
+    if reply:
+        return callback(db, uid, body, positive(int(reply[1]), "工单编号"))
     if route == "/api/reviews":
         return add_review(db, uid, body)
     progress = re.fullmatch(r"/api/tickets/([0-9]{1,19})/advance", route)
@@ -245,12 +250,18 @@ def write_data(db, route, user, client, body):
 
 
 def dispatch(path, method, route, token="", body=None):
-    write = method == "POST"
+    # 草稿包含反馈原文，使用 POST 避免进入 URL 和访问日志，但无需占用写锁。
+    preview = method == "POST" and route == "/api/intake"
+    write = method == "POST" and not preview
     with closing(connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         if write and route == "/api/login":
             return login(db, body)
         user, client = authenticate(db, token)
+        if preview:
+            if client != "mobile":
+                raise Problem("仅手机端可整理报修草稿", 403)
+            return draft(db, user, body)
         if method == "GET":
             return get_data(db, route, user, client)
         if write and route == "/api/logout":

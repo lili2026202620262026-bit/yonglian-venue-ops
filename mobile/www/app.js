@@ -128,7 +128,7 @@ async function refresh(manual=false) {
         const ticket=db.tickets.find(i=>i.reporter_id===db.user.id && prev.tickets.some(t=>changed(t,i)));
         const request=db.requests.find(i=>i.user_id===db.user.id && prev.requests.some(t=>changed(t,i)));
         if (first) toast('新提醒 · '+first.title);
-        else if (ticket) toast(code(ticket)+' · '+statusName[ticket.status]);
+        else if (ticket) toast(code(ticket)+' · '+(pendingCallback(ticket)?'已完工，请回访会员':statusName[ticket.status]));
         else if (request) toast('领用单 #'+request.id+' · '+statusName[request.status]);
       }
     }
@@ -178,6 +178,7 @@ function render(restore=false) {
   const active=$('#filters .on');
   if (active) $('#filters').scrollLeft=active.offsetLeft-$('#filters').offsetLeft-24;
   if (r.page==='materials') showCart();
+  if (r.page==='report') highlightCategory();
   if ($('#matches')) showMatches(r.id);
   document.querySelectorAll('img[data-photo]').forEach(loadPhoto);
   if ($('#stockTotal')) updateStock();
@@ -268,6 +269,8 @@ app.addEventListener('click',event=>{
     case 'scope': openTab('workers',{section:'tickets',filter:v}); break;
     case 'task': push('advance',{id:r.id,step:v});break;
     case 'copy': copyTicket(r.id); break;
+    case 'intake': perform(()=>extractReport(r));break;
+    case 'intakeSample': perform(()=>extractReport(r,true));break;
     case 'suggestedWorker': push('worker',{id,ticket:r.id});break;
     case 'useWorker':
       if (r.page==='worker' && r.ticket) pop();
@@ -302,7 +305,11 @@ app.addEventListener('input',event=>{
   if (input.id==='skills') markSkills();
   if ($('#stockTotal')) updateStock();
   if (input.id==='query') {route().q=input.value;updateList();}
-  if (input.id==='category') document.querySelectorAll('.preset').forEach(b=>b.classList.toggle('on',b.dataset.value===input.value));
+  if (input.id==='category') highlightCategory();
+  if (input.id==='intakeText') {
+    route().intakeText=input.value;
+    $('#intakeResult').innerHTML=intakeResult(route());
+  }
 });
 app.addEventListener('change',event=>{
   const input=event.target;

@@ -4,7 +4,9 @@
 
 使用 `python backend/test_api.py` 在临时数据库中执行接口回归测试。测试包含历史数据升级、角色隔离、并发审批、先进先出分摊、工单全流程、图片权限、待办提醒和备份恢复。测试读取 `mobile/www/samples/stock.jpg` 作为上传样例。
 
-首次启动自动升级旧数据库。旧物资名称和单位、申请、维修流水等保持原样。旧库没有采购单价，升级时以演示价格回算历史批次。已存在按盒计量的乒乓球时另加单只计量的物资。原演出及意见建议记录保存在原表，未办结的设施类问题转入报修。升级与演示数据补充在同一个事务内完成，使用 `PRAGMA user_version=3` 避免重复写入。
+首次启动自动升级旧数据库。旧物资名称和单位、申请、维修流水等保持原样。旧库没有采购单价，升级时以演示价格回算历史批次。已存在按盒计量的乒乓球时另加单只计量的物资。原演出及意见建议记录保存在原表，未办结的设施类问题转入报修。升级与演示数据补充在同一个事务内完成，使用 `PRAGMA user_version=4` 避免重复写入。第 4 版新增 member_reports 表。此前的工单来源按 staff 处理，不生成会员回访。
+
+单机独立演练可用 `python backend/quick_demo.py` 启动，端口随机，仅绑定回环地址。只有这个入口会在临时演示库启用三岗位登录指引。正常局域网服务与空白试点库均不会自动登录。
 
 ## 恢复路演示例
 
@@ -32,7 +34,7 @@
   workers:[{id,name,category,skills,phone,note}],
   repairs:[{id,worker_id,title,location,date,cost,note,feedback_id,user_name,ticket_id,category}],
   reviews:[{id,type:"repair",target_id,user_id,user_name,scores,comment,created_at}],
-  tickets:[{id,title,location,category,description,photo_id,reporter_id,reporter_name,owner_name,status,
+  tickets:[{id,title,location,category,description,photo_id,reporter_id,reporter_name,owner_name,status,source,callback,
             created_at,updated_at,stage_at,external_no,worker_id,plan,scheduled_at,arrived_at,completed_at,
             done_photo_id,cost,repair_id,finance_note,closed_at,events:[{id,action,note,user_name,created_at}]}],
   reminders:[{key,type,target_id,title,body,level,due_at,days}]
@@ -52,15 +54,29 @@
 
 ## 工单与跟款
 
+移动端可先调用 POST /api/intake，提交 `{"text":"会员反馈：羽毛球馆二楼空调漏水，地面有积水"}`。文本限 500 字。服务使用只读事务生成草稿，不创建工单，不占用单号。返回对象包含以下字段。
+
+| 字段 | 说明 |
+| --- | --- |
+| title、location、category、description、source | 可修改的标题、地点、类别、描述与来源。无法判定的地点、标题或类别可为空。默认来源为 staff，明确会员转报为 member |
+| reasons | 提示字符串列表，含设备词或模型判断依据、缺失地点等 |
+| matches | 同地点、标题近似、未完工且当前用户可见的工单，最多 2 条，含 id、title、location、status |
+| cases | 从同类最近 100 条维修记录中按标题检索，最多 2 条，含 id、title、category |
+
+文本分析在服务端本地执行。预览会尝试遮盖连续号码或由空格、短横线分隔的长号码，不能替代人工脱敏。请勿录入真实姓名和联系方式。未使用草稿的手填内容也需自行核对。
+
 | 请求 | 权限与字段 |
 | --- | --- |
-| POST /api/tickets | 移动端全员。title、location、category、description?、photo? |
+| POST /api/tickets | 移动端全员。title、location、category、description?、photo?、source?，来源为 staff 或 member |
+| POST /api/tickets/{id}/callback | 原报修人在移动端登记会员回访。提交 note，1 至 500 字。仅接受已完工或已结清的会员反馈单，重复登记返回 409 |
 | POST /api/tickets/{id}/advance | 移动端维保。action 和对应字段见下表 |
 | GET /api/tickets/{id}/suggestions | 在工单可见范围内查询外协建议 |
 | GET /api/photos/{id} | 带登录凭证获取 JPEG 原图。入库凭证随台账共享，工单附件按工单可见范围返回 |
 | GET /api/reminders | 返回 `{reminders:[...]}`，与 state 中的提醒一致 |
 
 首次报修自动生成 report 事件，初始状态为 reported。推进时由后端核对当前节点并写入操作人和时间。同一节点只能推进一次，重复请求返回 409。
+
+会员反馈与财务独立。登记回访后原工单的 callback 从 null 更新为 `{note,user_name,created_at}`，时间线新增 callback 事件，不修改 status 或 stage_at。前台人员自行完成实际回复，服务不代发短信。网页交班简报的回访率以已完工的会员工单为分母，包括已结清工单。超时率以当前未结工单为分母。分母为 0 时显示横线。
 
 | action | 目标状态 | 必要信息 |
 | --- | --- | --- |

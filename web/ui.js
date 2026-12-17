@@ -9,6 +9,7 @@ export const order = r=>'LY'+r.created_at.slice(2,10).replaceAll('-','')+String(
 export const ticketNo = t=>'WX'+String(t.id).padStart(5,'0')
 export const batchNo = id=>'RK'+String(id).padStart(5,'0')
 export const stages={reported:'待提交',dispatched:'待接单',accepted:'待上门',onsite:'维修中',completed:'待跟款',closed:'已结清'}
+export const callbackState=t=>t.source!=='member'?'':t.callback?'已回访':['completed','closed'].includes(t.status)?'待回访':'完工后回访'
 export const nextStep={reported:'提交内部派单系统并登记单号',dispatched:'联系外协，确认接单、方案和时间',accepted:'核实上门情况，未到场请催办',onsite:'现场验收并上传完工照片',completed:'跟进财务，确认结清后登记结果',closed:'已记录财务结清结果'}
 export const statusText = {pending:'待审批',approved:'已通过',rejected:'已驳回',low:'库存预警',ok:'正常',in:'入库',out:'出库',stale:'积压',...stages}
 export const tag = s=>`<span class="tag ${s}">${statusText[s]}</span>`
@@ -43,13 +44,16 @@ export function prepare(data){
   const staleValue=stale.reduce((n,b)=>n+b.remaining*b.unit_price,0)
   const replenish=materials.filter(m=>m.forecast?.suggested_qty>0)
     .sort((a,b)=>(a.forecast.days_left??Infinity)-(b.forecast.days_left??Infinity))
-  return {...data,staleValue,replenish,material,itemText,ratings,people,due,urgent,open,onHand,stale,
+  const members=tickets.filter(t=>t.source==='member')
+  const callbacks=members.filter(t=>callbackState(t)==='待回访').sort((a,b)=>a.completed_at.localeCompare(b.completed_at))
+  return {...data,staleValue,replenish,material,itemText,ratings,people,due,urgent,open,onHand,stale,members,callbacks,
     toPay:open.filter(t=>t.status==='completed'),
     pending:requests.filter(r=>r.status==='pending'),
     low:materials.filter(m=>m.stock<=m.threshold)}
 }
 export const pages={
   home:['工作概览','LayoutDashboard'],
+  handover:['交班简报','ClipboardList'],
   tickets:['维修工单','Wrench'],
   repairs:['外协档案','Users'],
   requests:['领用审批','ClipboardCheck'],

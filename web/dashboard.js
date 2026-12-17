@@ -49,7 +49,7 @@ export function dashboard(d,period){
     <header><h2>${name} ${count!==''?`<span class="tiny">${count}</span>`:''}</h2>${more(page,tab)}</header>
     ${content||empty('当前没有待处理的记录')}</section>`
   return `<section class="hero"><div class="date">${icon('CalendarDays',16)}${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日　星期${'日一二三四五六'[now.getDay()]}</div>
-    <h1>${greeting}，${esc(d.user.name)}</h1>
+    <div class="hero-greeting"><h1>${greeting}，${esc(d.user.name)}</h1><button class="btn primary" data-go="handover">${icon('ClipboardList',16)}交班简报${icon('ArrowRight',15)}</button></div>
     <div>${link('go','tickets','urgent',d.urgent.length+' 张工单超时')}，${link('go','requests','pending',d.pending.length+' 笔领用待审批')}，${link('go','inventory','replenish',d.replenish.length+' 种物资建议补货')}。</div>
   </section>
   <div class="kpis">

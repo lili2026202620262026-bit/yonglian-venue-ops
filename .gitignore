@@ -1,4 +1,5 @@
 # Private material, local data, packages and temporary exports
+/作品提交/
 *.docx
 *.doc
 *.pdf
@@ -29,6 +30,7 @@
 !mobile/www/samples/fault.jpg
 !mobile/www/samples/done.jpg
 !mobile/www/samples/stock.jpg
+!web/demo-sample.jpg
 *.pyc
 __pycache__/
 .local/

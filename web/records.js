@@ -1,11 +1,11 @@
-import {avatar,esc,icon,order,tag,statusText,stars,link,empty,field,metric,money,sum,time,byId,average,pages,stages,nextStep,batchNo,ticketNo} from './ui.js'
+import {avatar,esc,icon,order,tag,statusText,stars,link,empty,field,metric,money,sum,time,byId,average,pages,stages,nextStep,batchNo,ticketNo,callbackState} from './ui.js'
 
 const text=v=>esc(v)||'—'
 const score=n=>n?n.toFixed(1):''
 const who=(name,id)=>`<div class="who">${avatar(name,id)}${esc(name)}</div>`
 const short=v=>`<div class="cut" title="${esc(v)}">${text(v)}</div>`
 const tabs={
-  tickets:{all:'全部',open:'未结',urgent:'已超时',...stages},
+  tickets:{all:'全部',open:'未结',urgent:'已超时',...stages,member:'会员反馈',callback:'待回访'},
   requests:{pending:'待审批',approved:'已通过',rejected:'已驳回',all:'全部申请'},
   inventory:{inventory:'物资库存',low:'库存预警',replenish:'补货建议',movements:'出入库流水'},
   aging:{all:'在库批次',stale:'积压 ≥ 90 天',year:'满一年',recent:'不足 30 天',mid:'30 至 89 天'},
@@ -44,14 +44,15 @@ function columns(d,page,tab){
   const worker=r=>byId(d.workers,r.worker_id)
   const mat=r=>d.material(r.material_id)
   if(page==='tickets'){
-    const rows=tab==='all'?d.tickets:tab==='urgent'?d.urgent:tab==='open'?d.open:d.tickets.filter(t=>t.status===tab)
+    const rows=({all:d.tickets,urgent:d.urgent,open:d.open,member:d.members,callback:d.callbacks})[tab]||d.tickets.filter(t=>t.status===tab)
     const late=t=>d.due.get(t.id)?.level==='urgent'
     return ['ticket',rows,'单号、报修人、位置、问题',[
-      ['工单号',ticketNo],['报修事项',t=>t.title,t=>short(t.title)+'<small class="cut">'+esc(t.location)+'</small>'],
+      ['工单号',ticketNo,t=>ticketNo(t)+(t.source==='member'?'<small class="blue">会员 · '+callbackState(t)+'</small>':'')],['报修事项',t=>t.title,t=>short(t.title)+'<small class="cut">'+esc(t.location)+'</small>'],
       ['位置',t=>t.location,false],['报修人',t=>t.reporter_name],['维保员',t=>t.owner_name],status,
       ['跟进时间',t=>d.due.get(t.id)?.due_at,t=>t.status==='closed'?'—':`<span class="${late(t)?'orange':''}">${time(d.due.get(t.id)?.due_at)}${late(t)?'<small>已超时</small>':''}</span>`],
       ['维修费用',t=>t.cost,t=>t.cost==null?'—':money(t.cost)],
       ['类别',t=>t.category,false],['描述',t=>t.description,false],['报修时间',t=>t.created_at,false],
+      ['来源',t=>t.source==='member'?'会员反馈':'员工发现',false],['会员回访',callbackState,false],['回访时间',t=>t.callback?.created_at,false],
       ['内部单号',t=>t.external_no,false],['维修人员',t=>worker(t)?.name,false],['维修方案',t=>t.plan,false],
       ['预约时间',t=>t.scheduled_at,false],['到场时间',t=>t.arrived_at,false],['完工时间',t=>t.completed_at,false],
       ['结清时间',t=>t.closed_at,false],['结款记录',t=>t.finance_note,false],['当前超时',t=>late(t)?'是':'否',false],
@@ -133,13 +134,17 @@ function ratingBox(reviews){
     <p>${esc(r.comment)||'未填写文字评价'}</p><small>${r.scores.slice(1).map((n,i)=>labels[i+1]+' '+n).join('　')}</small></article>`).join('')}`
 }
 
-const actions={report:'现场报修',dispatch:'提交派单',accept:'确认接单',arrive:'上门维修',complete:'完工验收',settle:'确认结清',follow:'催办跟进'}
+const actions={report:'现场报修',dispatch:'提交派单',accept:'确认接单',arrive:'上门维修',complete:'完工验收',settle:'确认结清',follow:'催办跟进',callback:'会员回访'}
 const photo=(label,id)=>id?`<button class="photo" data-view="photo" data-id="${id}"><img data-src="${id}" alt="${label}"><span>${label} ↗</span></button>`:''
 const batchRef=(d,b)=>ref('batch',b.id,batchNo(b.id)+' · 余 '+b.remaining+' '+d.material(b.material_id).unit+' · '+money(batchValue(b)),time(b.created_at)+' 入库 · 库龄 '+b.age_days+' 天')
 
 function ticketView(d,t){
   const w=byId(d.workers,t.worker_id),due=d.due.get(t.id),late=due?.level==='urgent'
   const info=[['报修位置',esc(t.location)],['报修人',esc(t.reporter_name)+'　'+time(t.created_at)],['维修类别',esc(t.category)],['故障描述',text(t.description)],['维保员',esc(t.owner_name)]]
+  if(t.source==='member'){
+    const reply=t.callback
+    info.unshift(['会员反馈',reply?`已回访 · ${esc(reply.user_name)}　${time(reply.created_at)}\n${esc(reply.note)}`:callbackState(t)+' · 由原报修人在手机端登记，独立于结款'])
+  }
   if(t.external_no)info.push(['内部单号',esc(t.external_no)])
   if(w)info.push([t.completed_at?'实际维修人':'接单人',link('view','worker',w.id,esc(w.name))],['维修方案',text(t.plan)],['预约时间',time(t.scheduled_at)])
   if(t.arrived_at)info.push(['到场时间',time(t.arrived_at)])

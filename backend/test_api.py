@@ -82,6 +82,9 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(network["port"], self.httpd.server_port)
         self.assertEqual(self.fetch("/mobile")[0], 302)
         self.assertEqual(self.fetch("/mobile/")[0], 200)
+        self.assertEqual(self.fetch("/runtime.js"), (200, "window.YL_DEMO=true;"))
+        for path in ("/mobile/intake.js", "/rehearsal.html", "/practice.js", "/handover.js"):
+            self.assertEqual(self.fetch(path)[0], 200, path)
         for path in ["/vendor/icons.svg", "/mobile/jiangnan.svg"]:
             status, content = self.fetch(path)
             self.assertEqual(status, 200)
@@ -332,6 +335,81 @@ class ApiTests(unittest.TestCase):
         initialize(self.database)
         self.assertEqual(ticket(), current)
 
+    def test_intake_preview_and_visibility(self):
+        text = "会员反馈：羽毛球馆二楼空调漏水，地面有积水"
+        body = {"text": text}
+        self.api("intake", "", body, 401)
+        self.api("intake", self.web, body, 403)
+        for value in (" ", 1, "字"*501):
+            self.api("intake", self.staff, {"text": value}, 400)
+        before = self.api("state", self.staff)["tickets"]
+        preview = self.api("intake", self.staff, body)
+        self.assertEqual(self.api("state", self.staff)["tickets"], before)
+        self.assertEqual([preview[k] for k in ("title", "category", "location", "source", "description")],
+                         ["空调漏水", "空调", "羽毛球馆二楼", "member", text])
+        self.assertTrue(preview["reasons"])
+        self.assertEqual(preview["cases"][0]["title"], "检修空调漏水")
+        self.assertFalse(preview["matches"])
+        implicit = self.api("intake", self.staff, {"text": "会员反馈：羽毛球馆二楼室内机一直往下滴水"})
+        self.assertEqual((implicit["source"], implicit["location"], implicit["category"]),
+                         ("member", "羽毛球馆二楼", "空调"))
+        self.assertIn("分类模型", " ".join(implicit["reasons"]))
+        ambiguous = self.api("intake", self.staff, {"text": "健身房空调和花洒都坏了"})
+        self.assertEqual(ambiguous["category"], "")
+        self.api("tickets", self.staff, dict(preview, source="invalid"), 400)
+        tid = self.api("tickets", self.staff, preview)["id"]
+        for token in (self.staff, self.tech):
+            self.assertEqual(self.api("intake", token, body)["matches"][0]["id"], tid)
+        other = self.login("staff2", "mobile")
+        self.assertFalse(self.api("intake", other, body)["matches"])
+        unclear = self.api("intake", self.staff, {"text": "请处理，电话 138-1234-5678"})
+        self.assertEqual((unclear["title"], unclear["location"], unclear["category"]), ("", "", ""))
+        self.assertNotIn("1234", str(unclear))
+        self.assertEqual(self.api("intake", self.staff, {"text": "舞台灯失灵"})["title"], "舞台灯失灵")
+        other = self.api("intake", self.staff, {"text": "前台接到会员来电：游泳馆的淋浴房空调不制冷"})
+        self.assertEqual((other["location"], other["category"]), ("游泳馆淋浴房", "空调"))
+
+    def test_feedback_and_finance_are_independent(self):
+        reply = {"note": "已向会员告知检修结果"}
+        ordinary = dict(title="照明异常", category="水电", location="走廊")
+        tid = self.api("tickets", self.staff, ordinary)["id"]
+        self.api(f"tickets/{tid}/callback", self.staff, reply, 409)
+        for settled in (True, False):
+            tid = self.api("tickets", self.staff, dict(ordinary, source="member"))["id"]
+            url = f"tickets/{tid}/callback"
+
+            def step(action, **data):
+                self.api(f"tickets/{tid}/advance", self.tech, dict(action=action, **data))
+
+            def ticket():
+                return next(t for t in self.api("state", self.web)["tickets"] if t["id"] == tid)
+
+            self.api(url, self.staff, reply, 409)
+            step("dispatch", external_no=f"CB-{tid}")
+            step("accept", worker_id=4, plan="检查开关", scheduled_at=datetime.now().isoformat(" ", "minutes"))
+            step("arrive")
+            step("complete", worker_id=4, cost=60, completed_at=datetime.now().isoformat(" ", "minutes"), photo=IMAGE)
+            if settled:
+                step("settle", note="核实已付")
+            previous = ticket()
+            self.assertEqual(previous["source"], "member")
+            self.assertIsNone(previous["callback"])
+            for token in (self.admin, self.web, self.tech, self.login("staff2", "mobile")):
+                self.api(url, token, reply, 403)
+            self.api(url, self.staff, {"note": ""}, 400)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                statuses = pool.map(lambda _: self.fetch("/api/" + url, self.staff, reply)[0], [0, 1])
+            self.assertCountEqual(statuses, [200, 409])
+            current = ticket()
+            for key in ("stage_at", "status", "closed_at", "finance_note", "owner_name"):
+                self.assertEqual(previous[key], current[key])
+            self.assertEqual([e["action"] for e in current["events"]].count("callback"), 1)
+            self.assertEqual(current["callback"]["note"], reply["note"])
+            self.assertEqual(current["callback"]["user_name"], current["reporter_name"])
+            if not settled:
+                step("settle", note="核实已付")
+            self.assertEqual(ticket()["callback"], current["callback"])
+
     def test_migrate_existing_database(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "旧库.db"
@@ -348,7 +426,7 @@ class ApiTests(unittest.TestCase):
             initialize(path)
             initialize(path)
             with closing(connect(path)) as db:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
                 self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM shows").fetchone()[0], 1)
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM tickets WHERE legacy_feedback IS NOT NULL").fetchone()[0], 1)

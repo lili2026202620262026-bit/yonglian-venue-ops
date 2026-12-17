@@ -21,7 +21,7 @@ def initialize_pilot(path, admin_password, tech_password):
         if not 10 <= len(passwd) <= 64 or passwd.isspace() or "\0" in passwd:
             raise ValueError("请使用 10 到 64 位非空密码")
     schema = "\n".join((ROOT / part).read_text(encoding="utf-8")
-                       for part in ("schema.sql", "schema_v2.sql", "schema_v3.sql"))
+                       for part in ("schema.sql", "schema_v2.sql", "schema_v3.sql", "schema_v4.sql"))
     path.parent.mkdir(parents=True, exist_ok=True)
     # 排他创建，任何已有文件均不覆盖。
     path.touch(exist_ok=False)
@@ -34,7 +34,7 @@ def initialize_pilot(path, admin_password, tech_password):
                 ("admin", "仓管负责人", "物资仓库", "admin", "admin", password_hash(admin_password)),
                 ("tech", "值班维保员", "设备维保组", "staff", "tech", password_hash(tech_password)),
             ])
-        db.execute("PRAGMA user_version=3")
+        db.execute("PRAGMA user_version=4")
 
 
 def run_pilot(path, host, port):
