@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e56">
+  <script src="engine.js"></script>
+  <script src="desk.js"></script>
+  <title>永联文体 · 三岗体验</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="desk.css">
+</head>
+<body>
+  <section id="loading">
+    <div class="welcome">
+      <div class="brand"><img src="logo.svg" alt="">永联文体</div>
+      <h1>场馆维修与物资管家</h1>
+      <p>从一张报修单，看前台、维保和仓管如何协作。</p>
+      <div role="status" id="status">
+        <label for="progress">正在准备独立演示环境…</label>
+        <output>0%</output>
+      </div>
+      <progress id="progress" max="100" value="0" aria-label="载入进度"></progress>
+      <button id="retry" hidden>重新加载</button>
+      <noscript>请在浏览器中启用 JavaScript，或直接查看下方截图。</noscript>
+      <div class="links">
+        <a href="demo-sample.jpg" target="_blank" rel="noopener">三岗截图 ↗</a>
+        <a href="theatre-sample.jpg" target="_blank" rel="noopener">戏楼截图 ↗</a>
+        <a href="https://github.com/lili2026202620262026-bit/yonglian-venue-ops" target="_blank" rel="noopener">项目源码 ↗</a>
+      </div>
+      <small>仅使用虚拟数据 · 各标签页独立 · 刷新后重置</small>
+    </div>
+  </section>
+  <div id="desk" hidden>
+    <header>
+      <div class="brand"><img src="logo.svg" alt="">永联文体</div>
+      <div class="modes" role="group" aria-label="选择体验岗位">
+        <button data-mode="all" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="3" width="17" height="14" rx="2"/><path d="M6.5 3v14m5-14v14"/></svg>三岗同屏</button>
+        <button data-mode="front" aria-pressed="false">前台</button>
+        <button data-mode="tech" aria-pressed="false">维保</button>
+        <button data-mode="manager" aria-pressed="false">仓管</button>
+      </div>
+      <small>虚拟数据 · 刷新重置<em>当前标签页独立</em></small>
+      <button id="showGuide" hidden>展开指引</button>
+      <button id="reset" title="清空本次操作，恢复演示样例">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9a7 7 0 1 1 1 5M3 3v6h6"/></svg>重来
+      </button>
+    </header>
+    <div id="guide" hidden>
+      <b>操作指引</b>
+      <span role="status">正在登录三个演示账号…</span>
+      <button id="theatreGuide" aria-pressed="false">戏楼指引</button>
+      <button id="hideGuide" title="收起操作指引" aria-label="收起操作指引">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5"/></svg>
+      </button>
+    </div>
+    <main>
+      <section data-role="front">
+        <h2>前台员工 <small>报修 · 回访 · 领用</small></h2>
+        <div class="surface"><iframe title="员工端" data-src="mobile/index.html"></iframe></div>
+      </section>
+      <section data-role="tech">
+        <h2>设备维保员 <small>接单 · 验收 · 跟款</small></h2>
+        <div class="surface"><iframe id="tech" title="维保端" data-src="mobile/index.html?slot=tech"></iframe></div>
+      </section>
+      <section data-role="manager">
+        <h2>仓库管理员 <small>领用审批 · 库存分析 · 交班简报</small></h2>
+        <div class="surface"><iframe title="管理端" data-src="manager/index.html"></iframe></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
