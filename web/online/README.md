@@ -1,6 +1,6 @@
 # 独立三岗演练页
 
-[进入在线演练](https://lili2026202620262026-bit.github.io/yonglian-venue-ops/)。演练仅使用合成样例。请勿输入真实业务或个人信息，上传照片请选「示例图片」。
+[进入在线演练](https://demo.hollytry.cn/)。演练仅使用合成样例。请勿输入真实业务或个人信息，上传照片请选「示例图片」。
 
 ## 同步范围
 
@@ -15,7 +15,7 @@ python web/online/build.py build/online
 python -m http.server 8090 --bind 127.0.0.1 --directory build/online
 ```
 
-打开 [本机预览](http://127.0.0.1:8090/)。部署时仅使用输出目录内的文件，包括 `.nojekyll`。当前 GitHub Pages 从 `codex/pages` 分支根目录发布，主分支的改动需要重新构建后发布。请勿将本地运行库、文档、日志或密钥拷入发布目录。
+打开 [本机预览](http://127.0.0.1:8090/)。部署时仅使用输出目录内的文件，包括 `.nojekyll`。当前 GitHub Pages 从 `codex/pages` 分支根目录发布，主分支的改动需要重新构建后发布。更新站点时保留发布分支内的 CNAME 文件，文件内容为 `demo.hollytry.cn`。请勿将本地运行库、文档、日志或密钥拷入发布目录。
 
 ## 新增内容与依赖
 
